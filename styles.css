@@ -1,7 +1,7 @@
 [hidden] { display: none !important; }
 :root {
   --violet: #6B4FA0;
-  --violet-fonce: #4a3573;
+  --violet-fonce: #35105C;
   --or: #D4AF37;
   --rouge: #8B3A3A;
   --nuit: #14112B;
@@ -12,7 +12,7 @@
   --carte: #ffffff;
   --rayon: 14px;
   --titre: "Cormorant Garamond", Georgia, serif;
-  --corps: Georgia, "Times New Roman", serif;
+  --corps: Montserrat, system-ui, -apple-system, "Segoe UI", sans-serif;
 }
 * { box-sizing: border-box; }
 html { -webkit-text-size-adjust: 100%; }
@@ -236,7 +236,6 @@ button:disabled { opacity: .6; cursor: wait; }
 
 /* SDE Gestion : interface administrative lisible et accessible. */
 :root {
-  --corps: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   --doux: #595369;
   --bord: #d0c9bc;
   --rayon: 16px;
@@ -393,3 +392,35 @@ input[type=file]::file-selector-button { border: 0; border-radius: 7px; backgrou
 }
 :root { --ico-wa: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20.5 11.6a8.5 8.5 0 0 1-12.6 7.5L3.5 20.5l1.4-4.2A8.5 8.5 0 1 1 20.5 11.6z'/%3E%3Cpath d='M9 9.5c.3 2 2.2 4.2 4.8 4.9l1.2-1.2 1.8.9'/%3E%3C/svg%3E"); }
 .sr-only { position: absolute !important; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; border: 0; }
+
+/* ---------- Charte S.D.E. : polices et violet profond ---------- */
+:root { --marque: Cinzel, "Cormorant Garamond", Georgia, serif; }
+.entete { background: linear-gradient(135deg, var(--nuit), #35105C); }
+.marque-nom { font-family: var(--marque); letter-spacing: .04em; }
+.marque-sous { font-family: var(--corps); }
+
+/* Accueil : actions rapides */
+.accueil-raccourcis { grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr)); }
+.accueil-raccourcis .btn { justify-content: flex-start; text-align: left; }
+
+/* Anniversaires : aperçu compact de l'année */
+.annee-apercu { list-style: none; margin: .3rem 0 1rem; padding: 0; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: .35rem; }
+.annee-apercu li { border: 1px solid var(--bord); border-radius: 10px; padding: .35rem .2rem; text-align: center; color: var(--doux); background: var(--ivoire); }
+.annee-apercu li span { display: block; font-size: .8rem; }
+.annee-apercu li b { font-family: var(--titre); font-size: 1.25rem; line-height: 1.1; }
+.annee-apercu li.plein { border-color: var(--or); background: #fbf3d9; color: var(--violet-fonce); }
+@media (min-width: 700px) { .annee-apercu { grid-template-columns: repeat(12, minmax(0, 1fr)); } }
+
+/* Réglages : sous-onglets */
+.sous-onglets { display: flex; flex-wrap: wrap; gap: .4rem; margin: 0 0 1rem; }
+.sous-onglets button { min-height: 44px; padding: .45rem .95rem; border-radius: 999px; border: 1px solid #aaa3b1; background: transparent; color: var(--violet-fonce); cursor: pointer; font-weight: 600; }
+.sous-onglets button.actif { background: var(--violet-fonce); border-color: var(--violet-fonce); color: #fff; }
+
+/* Chiffres alignés : Cormorant dessine par défaut des chiffres elzéviriens (« 10 » lu « IO »). */
+h1, h2, h3, .stat b, .heros .grand, .date-bloc b, .compte, .annee-apercu b, .bilan b, .montant { font-variant-numeric: lining-nums; }
+@media (max-width: 600px) {
+  .accueil-raccourcis { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .45rem; }
+  .accueil-raccourcis .btn { font-size: .85rem; padding: .45rem .6rem; white-space: normal; }
+}
+/* La version Google de Cormorant n'a pas de chiffres alignés : les grands chiffres passent en Cinzel (charte). */
+.stat b, .heros .grand, .date-bloc b, .annee-apercu b { font-family: var(--marque); font-weight: 600; }
