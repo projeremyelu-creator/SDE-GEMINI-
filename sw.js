@@ -1,6 +1,6 @@
 /* Service worker : l'application s'ouvre même hors connexion (les données viennent de la copie enregistrée). */
-const CACHE = "sde-gestion-v5";
-const FICHIERS = ["./", "index.html", "styles.css", "app.js", "lib/supabase.js", "lib/qrcode.js", "manifest.webmanifest", "logo-sde.png", "icone-192.png", "icone-512.png"];
+const CACHE = "sde-gestion-v6";
+const FICHIERS = ["./", "index.html", "styles.css?v=6", "app.js?v=6", "lib/supabase.js", "lib/qrcode.js", "manifest.webmanifest", "logo-sde.png", "icone-192.png", "icone-512.png"];
 
 self.addEventListener("install", (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FICHIERS)).then(() => self.skipWaiting()));
@@ -14,7 +14,7 @@ self.addEventListener("fetch", (e) => {
   if (req.method !== "GET" || new URL(req.url).origin !== location.origin) return;
   e.respondWith(
     fetch(req).then((r) => { if (r.ok && r.type !== "opaque") { const copie = r.clone(); e.waitUntil(caches.open(CACHE).then((c) => c.put(req, copie)).catch(() => {})); } return r; })
-      .catch(() => caches.match(req, { ignoreSearch: true }).then((r) => r || (req.mode === "navigate" ? caches.match("index.html") : Response.error())))
+      .catch(() => caches.open(CACHE).then((c) => c.match(req, { ignoreSearch: req.mode === "navigate" }).then((r) => r || (req.mode === "navigate" ? c.match("index.html") : Response.error()))))
   );
 });
 self.addEventListener("notificationclick", (e) => {
