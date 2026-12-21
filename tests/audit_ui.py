@@ -29,6 +29,10 @@ with contextlib.ExitStack() as stack:
             return ctx,page
         def check(name,success):
             checks.append((name,bool(success))); print(("PASS " if success else "FAIL ")+name)
+        html = (ROOT / "index.html").read_text(encoding="utf-8")
+        worker = (ROOT / "sw.js").read_text(encoding="utf-8")
+        for asset in ["styles.css?v=6", "app.js?v=6"]:
+            check(f"Ressource versionnée et précachée {asset}", asset in html and asset in worker)
         for w in [320,390,768,1440]:
             ctx,page=new_page(w)
             page.goto(base); page.get_by_role("heading",name="Connexion").wait_for()
