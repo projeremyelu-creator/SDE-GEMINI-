@@ -1,77 +1,106 @@
-/* SDE Gestion — application autonome du Mouvement Prophético-Apostolique Soldats de l'Éternel.
-   Toutes les données restent sur l'appareil (localStorage). Sauvegarde et partage par fichier JSON. */
+/* SDE Gestion — application du Mouvement Prophético-Apostolique Soldats de l'Éternel.
+   Données partagées en ligne (Supabase) : comptes, rôles, et une copie hors ligne en lecture sur l'appareil. */
 "use strict";
 
-const CLE = "sde-gestion-v1";
+const SB_URL = "https://genloyvicykfjcvephxw.supabase.co";
+const SB_CLE = "sb_publishable_G1LbzMBptY-dl635ISijgA_O-DFK-9B";
+const sb = window.supabase.createClient(SB_URL, SB_CLE, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true } });
+
 const MOIS = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre"];
 const MOIS_COURT = ["janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc."];
 const JOURS = ["dimanche", "lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi"];
-
-const POLES = ["REV — Réveil et Évangélisation", "ISH — Impact Social et Humanitaire", "LO — Logistique et Organisation", "CMR — Communication, Médias et Relations Extérieures", "FDE — Formation, Développement et Entrepreneuriat"];
-const IMPLANTATIONS = ["Côte d'Ivoire (siège)", "Tunisie", "Burkina Faso", "Italie", "Canada", "USA"];
 const STATUTS = ["Leader", "Co-leader", "Responsable", "Membre", "Aspirant·e", "Membre d'honneur"];
 const TYPES_EVT = ["Culte", "Prière et intercession", "Formation", "Conférence", "Évangélisation", "Réunion", "Social", "Autre"];
 const TYPES_RES = ["Enseignement", "Livre", "Document", "Audio", "Vidéo", "Image", "Lien", "Chant"];
+const ROLES = { admin: "Administrateur", responsable: "Responsable", tresorier: "Trésorier", membre: "Membre", attente: "En attente" };
 
-const DEFAUT = () => ({
-  application: "SDE Gestion",
-  version: 1,
-  config: {
-    nom: "Mouvement Prophético-Apostolique Soldats de l'Éternel",
-    nomCourt: "SDE",
-    fondation: "2014-12-31",
-    fondationTexte: "Reçu en vision en décembre 2014",
-    indicatif: "225",
-    rappelJours: 7,
-    messageAnniv: "Joyeux anniversaire, {prenom} ! 🎂\nToute la famille {mouvement} rend grâce à Dieu pour ta vie. Que cette nouvelle année soit remplie de Sa présence, de Sa faveur et de Son feu. 🔥",
-    messageFondation: "🔥 Aujourd'hui, le {mouvement} célèbre {annees} ans d'existence !\nGloire à Dieu pour Sa fidélité. « Fils de l'homme, ces os pourront-ils revivre ? » — Ézéchiel 37.3",
-    notifDernier: "",
-    codeListe: "",
-    versionListe: "",
-    listeIgnoree: false
+/* Versets du jour — Louis Segond 1910 */
+const VERSETS = [
+  ["Ézéchiel 37.5", "Ainsi parle le Seigneur, l'Éternel, à ces os : Voici, je vais faire entrer en vous un esprit, et vous vivrez."],
+  ["Ézéchiel 37.10", "Je prophétisai, selon l'ordre qu'il m'avait donné. Et l'esprit entra en eux, et ils reprirent vie, et ils se tinrent sur leurs pieds : c'était une armée nombreuse, très nombreuse."],
+  ["Jean 3.16", "Car Dieu a tant aimé le monde qu'il a donné son Fils unique, afin que quiconque croit en lui ne périsse point, mais qu'il ait la vie éternelle."],
+  ["Psaume 23.1", "L'Éternel est mon berger : je ne manquerai de rien."],
+  ["Philippiens 4.13", "Je puis tout par celui qui me fortifie."],
+  ["Josué 1.9", "Ne t'ai-je pas donné cet ordre : Fortifie-toi et prends courage ? Ne t'effraie point et ne t'épouvante point, car l'Éternel, ton Dieu, est avec toi dans tout ce que tu entreprendras."],
+  ["Ésaïe 40.31", "Mais ceux qui se confient en l'Éternel renouvellent leur force. Ils prennent le vol comme les aigles ; ils courent, et ne se lassent point, ils marchent, et ne se fatiguent point."],
+  ["Romains 8.28", "Nous savons, du reste, que toutes choses concourent au bien de ceux qui aiment Dieu, de ceux qui sont appelés selon son dessein."],
+  ["Proverbes 3.5-6", "Confie-toi en l'Éternel de tout ton cœur, et ne t'appuie pas sur ta sagesse ; reconnais-le dans toutes tes voies, et il aplanira tes sentiers."],
+  ["Matthieu 6.33", "Cherchez premièrement le royaume et la justice de Dieu ; et toutes ces choses vous seront données par-dessus."],
+  ["Psaume 46.2", "Dieu est pour nous un refuge et un appui, un secours qui ne manque jamais dans la détresse."],
+  ["Jérémie 29.11", "Car je connais les projets que j'ai formés sur vous, dit l'Éternel, projets de paix et non de malheur, afin de vous donner un avenir et de l'espérance."],
+  ["2 Timothée 1.7", "Car ce n'est pas un esprit de timidité que Dieu nous a donné, mais un esprit de force, d'amour et de sagesse."],
+  ["Éphésiens 6.10", "Au reste, fortifiez-vous dans le Seigneur, et par sa force toute-puissante."],
+  ["Éphésiens 6.11", "Revêtez-vous de toutes les armes de Dieu, afin de pouvoir tenir ferme contre les ruses du diable."],
+  ["2 Timothée 2.3", "Souffre avec moi, comme un bon soldat de Jésus-Christ."],
+  ["Actes 1.8", "Mais vous recevrez une puissance, le Saint-Esprit survenant sur vous, et vous serez mes témoins à Jérusalem, dans toute la Judée, dans la Samarie, et jusqu'aux extrémités de la terre."],
+  ["Psaume 91.1", "Celui qui demeure sous l'abri du Très-Haut repose à l'ombre du Tout-Puissant."],
+  ["Ésaïe 41.10", "Ne crains rien, car je suis avec toi ; ne promène pas des regards inquiets, car je suis ton Dieu ; je te fortifie, je viens à ton secours, je te soutiens de ma droite triomphante."],
+  ["Lamentations 3.22-23", "Les bontés de l'Éternel ne sont pas épuisées, ses compassions ne sont pas à leur terme ; elles se renouvellent chaque matin. Oh ! que ta fidélité est grande !"],
+  ["Romains 12.2", "Ne vous conformez pas au siècle présent, mais soyez transformés par le renouvellement de l'intelligence, afin que vous discerniez quelle est la volonté de Dieu, ce qui est bon, agréable et parfait."],
+  ["Galates 6.9", "Ne nous lassons pas de faire le bien ; car nous moissonnerons au temps convenable, si nous ne nous relâchons pas."],
+  ["Hébreux 11.1", "Or la foi est une ferme assurance des choses qu'on espère, une démonstration de celles qu'on ne voit pas."],
+  ["Psaume 119.105", "Ta parole est une lampe à mes pieds, et une lumière sur mon sentier."],
+  ["1 Jean 4.4", "Vous, petits enfants, vous êtes de Dieu, et vous les avez vaincus, parce que celui qui est en vous est plus grand que celui qui est dans le monde."],
+  ["Joël 2.28", "Après cela, je répandrai mon esprit sur toute chair ; vos fils et vos filles prophétiseront, vos vieillards auront des songes, et vos jeunes gens des visions."],
+  ["Psaume 133.1", "Voici, oh ! qu'il est agréable, qu'il est doux pour des frères de demeurer ensemble !"],
+  ["Philippiens 4.6", "Ne vous inquiétez de rien ; mais en toute chose faites connaître vos besoins à Dieu par des prières et des supplications, avec des actions de grâces."],
+  ["Matthieu 18.20", "Car là où deux ou trois sont assemblés en mon nom, je suis au milieu d'eux."],
+  ["Zacharie 4.6", "Ce n'est ni par la puissance ni par la force, mais c'est par mon esprit, dit l'Éternel des armées."]
+];
+const VERSET_ANNIV = ["Nombres 6.24-26", "Que l'Éternel te bénisse, et qu'il te garde ! Que l'Éternel fasse luire sa face sur toi, et qu'il t'accorde sa grâce ! Que l'Éternel tourne sa face vers toi, et qu'il te donne la paix !"];
+
+const REGLAGES_DEFAUT = {
+  mouvement: { nom: "Mouvement Prophético-Apostolique Soldats de l'Éternel", nomCourt: "SDE", fondation: "2014-12-31", fondationTexte: "Reçu en vision en décembre 2014", indicatif: "225", devise: "" },
+  messages: {
+    anniv: "Joyeux anniversaire, {prenom} ! 🎂\nToute la famille {mouvement} rend grâce à Dieu pour ta vie.",
+    fondation: "🔥 Aujourd'hui, le {mouvement} célèbre {annees} ans d'existence !",
+    cotisation: "Bonjour {prenom}, petit rappel fraternel : ta cotisation au {mouvement} pour {mois} est attendue. Merci pour ta fidélité !"
   },
-  membres: [],
-  evenements: [],
-  ressources: [],
-  annonces: [],
-  voeux: {}
-});
+  finances: { devise: "FCFA", cotisationMensuelle: 0, moyens: ["Espèces", "Orange Money", "MTN MoMo", "Wave", "Moov Money", "Virement"],
+    entrees: ["Cotisation", "Offrande", "Dîme", "Don", "Vente", "Autre entrée"], sorties: ["Loyer et charges", "Transport", "Logistique", "Social et humanitaire", "Communication", "Événement", "Autre dépense"] }
+};
 
-/* ---------- Stockage ---------- */
-let D = charger();
-function charger() {
-  try {
-    const brut = localStorage.getItem(CLE);
-    if (!brut) return DEFAUT();
-    const d = JSON.parse(brut);
-    const base = DEFAUT();
-    const r = { ...base, ...d, config: { ...base.config, ...(d.config || {}) } };
-    if (!r.config.fondation) r.config.fondation = base.config.fondation;
-    return r;
-  } catch (e) { return DEFAUT(); }
-}
-function sauver() {
-  try { localStorage.setItem(CLE, JSON.stringify(D)); }
-  catch (e) { toast("Enregistrement impossible : mémoire de l'appareil pleine."); }
-}
-const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+const TABLES = ["membres", "evenements", "presences", "ressources", "annonces", "prieres", "priants", "programmes", "inscriptions", "structures", "operations", "reglages", "profils"];
+const vide = () => ({ membres: [], evenements: [], presences: [], ressources: [], annonces: [], prieres: [], priants: [], programmes: [], inscriptions: [], structures: [], operations: [], profils: [], reglages: JSON.parse(JSON.stringify(REGLAGES_DEFAUT)) });
+
+/* ---------- État ---------- */
+let session = null, profil = null, D = vide(), horsLigne = false, derniereSynchro = 0;
+const photos = new Map(); // chemin -> URL signée
+const PREFS_CLE = "sde-prefs";
+const prefs = Object.assign({ rappelJours: 7, notifDernier: "", voeux: {} }, JSON.parse(localStorage.getItem(PREFS_CLE) || "{}"));
+const sauverPrefs = () => localStorage.setItem(PREFS_CLE, JSON.stringify(prefs));
+const C = () => D.reglages.mouvement;
+
+const role = () => (profil && profil.role) || "attente";
+const peut = (quoi) => ({
+  membres: ["admin", "responsable"], agenda: ["admin", "responsable"], contenu: ["admin", "responsable"],
+  finances: ["admin", "tresorier"], admin: ["admin"], voirComptes: ["admin", "responsable"]
+}[quoi] || []).includes(role());
 
 /* ---------- Outils ---------- */
 const $ = (s, r = document) => r.querySelector(s);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const pad = (n) => String(n).padStart(2, "0");
 const isoJour = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+const isoMois = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}`;
 const aujourdhui = () => { const d = new Date(); d.setHours(0, 0, 0, 0); return d; };
 const parseISO = (s) => { const [y, m, j] = String(s).split("-").map(Number); return new Date(y, (m || 1) - 1, j || 1); };
 const bissextile = (y) => (y % 4 === 0 && y % 100 !== 0) || y % 400 === 0;
 const dateFr = (s) => { if (!s) return ""; const d = parseISO(s); return `${JOURS[d.getDay()]} ${d.getDate()} ${MOIS[d.getMonth()]} ${d.getFullYear()}`; };
+const dateCourte = (s) => { if (!s) return ""; const d = parseISO(String(s).slice(0, 10)); return `${d.getDate()} ${MOIS_COURT[d.getMonth()]} ${d.getFullYear()}`; };
+const moisFr = (ym) => { if (!ym) return ""; const [y, m] = ym.split("-").map(Number); return `${MOIS[m - 1]} ${y}`; };
 const jourMois = (mmjj) => { if (!mmjj) return ""; const [m, j] = mmjj.split("-").map(Number); return `${j} ${MOIS[m - 1]}`; };
-const nomComplet = (m) => [m.prenoms, m.nom].filter(Boolean).join(" ");
-const initiales = (m) => ((m.prenoms || "?")[0] + (m.nom || "")[0] || "").toUpperCase();
+const nomComplet = (m) => (m ? [m.prenoms, m.nom].filter(Boolean).join(" ") : "");
+const prenom = (m) => (m.prenoms || "").split(" ")[0] || m.nom || "";
+const initiales = (m) => (((m.prenoms || "?")[0] || "") + ((m.nom || "")[0] || "")).toUpperCase();
 const pluriel = (n, s, p) => `${n} ${n > 1 ? (p || s + "s") : s}`;
 const dansTexte = (n) => n === 0 ? "aujourd'hui" : n === 1 ? "demain" : `dans ${n} jours`;
+const argent = (n) => `${Number(n || 0).toLocaleString("fr-FR")} ${D.reglages.finances.devise || ""}`.trim();
+const norm = (s) => String(s || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/&/g, "et");
+const membre = (id) => D.membres.find((m) => m.id === id);
+const actifs = () => D.membres.filter((m) => m.actif !== false);
+const triNom = (a, b) => (a.nom || "").localeCompare(b.nom || "") || (a.prenoms || "").localeCompare(b.prenoms || "");
 
-/** Prochaine occurrence d'une date annuelle « MM-JJ » à partir d'aujourd'hui. */
 function prochaine(mmjj, ref = aujourdhui()) {
   if (!/^\d{2}-\d{2}$/.test(mmjj || "")) return null;
   const [m, j] = mmjj.split("-").map(Number);
@@ -80,409 +109,666 @@ function prochaine(mmjj, ref = aujourdhui()) {
   if (d < ref) d = pour(ref.getFullYear() + 1);
   return { date: d, dans: Math.round((d - ref) / 86400000) };
 }
-
 function anniversairesAVenir(jours) {
-  return D.membres
-    .filter((m) => m.actif !== false && m.anniv)
-    .map((m) => ({ m, p: prochaine(m.anniv) }))
-    .filter((x) => x.p && x.p.dans <= jours)
-    .sort((a, b) => a.p.dans - b.p.dans || nomComplet(a.m).localeCompare(nomComplet(b.m)));
+  return actifs().filter((m) => m.anniv).map((m) => ({ m, p: prochaine(m.anniv) }))
+    .filter((x) => x.p && x.p.dans <= jours).sort((a, b) => a.p.dans - b.p.dans || nomComplet(a.m).localeCompare(nomComplet(b.m)));
 }
-
-const fondTxt = () => D.config.fondationTexte || `Fondé le ${dateFr(D.config.fondation)}`;
+const fondTxt = () => C().fondationTexte || `Fondé le ${dateFr(C().fondation)}`;
 function fondationInfo() {
-  const f = D.config.fondation;
-  if (!f) return null;
-  const fd = parseISO(f);
-  const p = prochaine(f.slice(5));
-  if (!p) return null;
-  const annees = p.date.getFullYear() - fd.getFullYear();
-  return { fd, p, annees, ageActuel: annees - (p.dans === 0 ? 0 : 1) };
+  const f = C().fondation; if (!f) return null;
+  const fd = parseISO(f); const p = prochaine(f.slice(5)); if (!p) return null;
+  return { fd, p, annees: p.date.getFullYear() - fd.getFullYear() };
 }
+const remplir = (modele, v) => String(modele || "").replace(/\{(\w+)\}/g, (t, k) => (v[k] !== undefined ? v[k] : t));
+const messageAnniv = (m) => remplir(D.reglages.messages.anniv, { prenom: prenom(m), nom: m.nom || "", mouvement: C().nomCourt });
+const messageFondation = () => { const f = fondationInfo(); return remplir(D.reglages.messages.fondation, { mouvement: C().nom, annees: f ? f.annees : "?" }); };
+const messageCotisation = (m, ym) => remplir(D.reglages.messages.cotisation, { prenom: prenom(m), nom: m.nom || "", mouvement: C().nomCourt, mois: moisFr(ym) });
+const versetDuJour = () => { const d = aujourdhui(); const n = Math.floor((d - new Date(d.getFullYear(), 0, 0)) / 86400000); return VERSETS[(n + d.getFullYear()) % VERSETS.length]; };
 
-function remplir(modele, v) {
-  return String(modele || "").replace(/\{(\w+)\}/g, (t, k) => (v[k] !== undefined ? v[k] : t));
-}
-function messageAnniv(m) {
-  return remplir(D.config.messageAnniv, { prenom: (m.prenoms || "").split(" ")[0] || m.nom, nom: m.nom || "", mouvement: D.config.nomCourt });
-}
-function messageFondation() {
-  const f = fondationInfo();
-  return remplir(D.config.messageFondation, { mouvement: D.config.nom, annees: f ? f.annees : "?" });
-}
-
-/** Numéro au format international pour wa.me. */
 function numeroWa(tel) {
   if (!tel) return "";
-  const brut = String(tel).trim();
-  let n = brut.replace(/[^\d]/g, "");
+  const brut = String(tel).trim(); let n = brut.replace(/[^\d]/g, "");
   if (brut.startsWith("+")) return n;
   if (brut.startsWith("00")) return n.slice(2);
-  if (D.config.indicatif && !n.startsWith(D.config.indicatif)) n = D.config.indicatif + n;
+  const ind = C().indicatif || "";
+  if (ind && !n.startsWith(ind)) n = ind + n;
   return n;
 }
 const lienWa = (tel, texte) => `https://wa.me/${numeroWa(tel)}?text=${encodeURIComponent(texte)}`;
 const lienWaLibre = (texte) => `https://wa.me/?text=${encodeURIComponent(texte)}`;
-
 async function partager(titre, texte) {
-  if (navigator.share) {
-    try { await navigator.share({ title: titre, text: texte }); return; }
-    catch (e) { if (e.name === "AbortError") return; }
-  }
+  if (navigator.share) { try { await navigator.share({ title: titre, text: texte }); return; } catch (e) { if (e.name === "AbortError") return; } }
   copier(texte);
 }
 async function copier(texte) {
   try { await navigator.clipboard.writeText(texte); toast("Texte copié. Collez-le où vous voulez."); }
   catch (e) { window.prompt("Copiez ce texte :", texte); }
 }
-
 let minuterieToast;
 function toast(t) {
   const el = $("#toast"); el.textContent = t; el.classList.add("visible");
-  clearTimeout(minuterieToast); minuterieToast = setTimeout(() => el.classList.remove("visible"), 3200);
+  clearTimeout(minuterieToast); minuterieToast = setTimeout(() => el.classList.remove("visible"), 3600);
+}
+function telecharger(nom, contenu, type) {
+  const url = contenu instanceof Blob ? URL.createObjectURL(contenu) : URL.createObjectURL(new Blob([contenu], { type }));
+  const a = document.createElement("a"); a.href = url; a.download = nom; document.body.appendChild(a); a.click();
+  setTimeout(() => { URL.revokeObjectURL(url); a.remove(); }, 800);
+}
+function erreur(e, quoi) {
+  console.error(e);
+  const msg = String((e && (e.message || e.error_description)) || e || "");
+  if (/fetch|network|Failed/i.test(msg)) toast(`${quoi} impossible : pas de connexion Internet.`);
+  else if (/row-level|permission|réservé|42501/i.test(msg)) toast(`${quoi} : vous n'avez pas l'autorisation.`);
+  else toast(`${quoi} impossible : ${msg.slice(0, 120)}`);
 }
 
-function telecharger(nom, contenu, type) {
-  const url = URL.createObjectURL(new Blob([contenu], { type }));
-  const a = document.createElement("a"); a.href = url; a.download = nom; document.body.appendChild(a); a.click();
-  setTimeout(() => { URL.revokeObjectURL(url); a.remove(); }, 500);
+/* ---------- Données ---------- */
+const cacheCle = () => session ? "sde-cache-" + session.user.id : null;
+function lireCache() {
+  try { const c = JSON.parse(localStorage.getItem(cacheCle()) || "null"); if (c && c.D) { D = Object.assign(vide(), c.D); derniereSynchro = c.t || 0; return true; } } catch (e) { /* cache illisible */ }
+  return false;
+}
+function ecrireCache() { try { localStorage.setItem(cacheCle(), JSON.stringify({ t: derniereSynchro, D })); } catch (e) { /* mémoire pleine */ } }
+
+const REQUETES = {
+  membres: () => sb.from("membres").select("*").order("nom"),
+  evenements: () => sb.from("evenements").select("*").order("date"),
+  presences: () => sb.from("presences").select("*"),
+  ressources: () => sb.from("ressources").select("*").order("date", { ascending: false }),
+  annonces: () => sb.from("annonces").select("*").order("date", { ascending: false }),
+  prieres: () => sb.from("prieres").select("*").order("cree", { ascending: false }),
+  priants: () => sb.from("priants").select("*"),
+  programmes: () => sb.from("programmes").select("*").order("nom"),
+  inscriptions: () => sb.from("inscriptions").select("*"),
+  structures: () => sb.from("structures").select("*").order("ordre"),
+  operations: () => sb.from("operations").select("*").order("date", { ascending: false }),
+  reglages: () => sb.from("reglages").select("*"),
+  profils: () => peut("voirComptes") ? sb.from("profils").select("*").order("cree", { ascending: false }) : Promise.resolve({ data: profil ? [profil] : [] })
+};
+async function recharger(tables = TABLES) {
+  const res = await Promise.all(tables.map((t) => REQUETES[t]()));
+  res.forEach((r, i) => {
+    const t = tables[i];
+    if (r.error) throw r.error;
+    if (t === "reglages") {
+      const base = JSON.parse(JSON.stringify(REGLAGES_DEFAUT));
+      for (const row of r.data || []) base[row.cle] = Object.assign(base[row.cle] || {}, row.valeur);
+      D.reglages = base;
+    } else D[t] = r.data || [];
+  });
+  if (tables.includes("membres")) await chargerPhotos();
+  horsLigne = false; derniereSynchro = Date.now(); ecrireCache();
+}
+async function synchroniser(silencieux) {
+  try { await recharger(); }
+  catch (e) { horsLigne = true; if (!silencieux) erreur(e, "Mise à jour"); }
+  rendre();
+}
+async function chargerPhotos() {
+  const chemins = [...new Set(D.membres.map((m) => m.photo).filter(Boolean))].filter((c) => !photos.has(c));
+  if (!chemins.length) return;
+  const { data } = await sb.storage.from("photos").createSignedUrls(chemins, 60 * 60 * 12);
+  (data || []).forEach((x) => { if (x.signedUrl) photos.set(x.path, x.signedUrl); });
+}
+const urlPhoto = (m) => (m && m.photo && photos.get(m.photo)) || "";
+const pastille = (m, cls = "") => urlPhoto(m) ? `<img class="pastille photo ${cls}" src="${esc(urlPhoto(m))}" alt="" loading="lazy">` : `<span class="pastille ${cls}">${esc(initiales(m))}</span>`;
+
+/** Enregistre une ligne (insertion ou mise à jour) puis recharge la table. */
+async function enregistrer(table, obj, id) {
+  const q = id ? sb.from(table).update(obj).eq("id", id) : sb.from(table).insert(obj);
+  const { error } = await q;
+  if (error) throw error;
+  await recharger([table]);
+}
+async function supprimer(table, id) {
+  const { error } = await sb.from(table).delete().eq("id", id);
+  if (error) throw error;
+  await recharger([table]);
 }
 
 /* ---------- Navigation ---------- */
+const ONGLETS = [
+  ["accueil", "⌂", "Accueil"], ["membres", "👥", "Membres"], ["anniversaires", "🎂", "Anniversaires"], ["agenda", "📅", "Agenda"],
+  ["prieres", "🙏", "Prières"], ["finances", "💰", "Finances"], ["bibliotheque", "📚", "Bibliothèque"], ["programmes", "🎓", "Programmes"],
+  ["annonces", "📣", "Annonces"], ["organisation", "🏛", "Organisation"], ["carte", "🪪", "Ma carte"], ["reglages", "⚙", "Réglages"]
+];
 let vue = "accueil";
-const filtres = { membres: { q: "", statut: "", implantation: "", archives: false }, ressources: { q: "", type: "" }, agenda: { passes: false } };
+const filtres = { membres: { q: "", statut: "", implantation: "", archives: false }, biblio: { q: "", type: "" }, agenda: { passes: false }, finances: { mois: isoMois(new Date()) } };
 
+function construireOnglets() {
+  $("#onglets").innerHTML = ONGLETS.map(([v, i, l]) => `<button data-vue="${v}" class="${v === vue ? "actif" : ""}"><span aria-hidden="true">${i}</span>${l}</button>`).join("");
+}
 function aller(v) {
+  if (!VUES[v]) v = "accueil";
   vue = v;
-  document.querySelectorAll(".onglets button").forEach((b) => b.classList.toggle("actif", b.dataset.vue === v));
+  document.querySelectorAll("#onglets button").forEach((b) => b.classList.toggle("actif", b.dataset.vue === v));
   if (location.hash !== "#" + v) history.replaceState(null, "", "#" + v);
-  rendre();
-  $("#contenu").focus({ preventScroll: true });
-  window.scrollTo(0, 0);
+  rendre(); $("#contenu").focus({ preventScroll: true }); window.scrollTo(0, 0);
 }
-
 function rendre() {
-  $("#nom-court").textContent = D.config.nomCourt || "SDE";
-  const f = VUES[vue] || VUES.accueil;
-  $("#contenu").innerHTML = f();
+  $("#nom-court").textContent = C().nomCourt || "SDE";
+  const connecte = session && profil && role() !== "attente";
+  $("#onglets").hidden = !connecte;
+  $("#etat").innerHTML = connecte ? `${horsLigne ? '<span class="hors-ligne">Hors ligne</span>' : ""}<button class="btn-icone" data-act="aller" data-v="reglages" title="Mon compte">${esc(profil.nom || profil.email || "Compte")}</button>` : "";
+  if (location.hash.startsWith("#fiche/")) { $("#contenu").innerHTML = PAGES.fiche(); return; }
+  if (!session) { $("#contenu").innerHTML = PAGES.connexion(); return; }
+  if (!profil) { $("#contenu").innerHTML = `<p class="vide">Chargement…</p>`; return; }
+  if (role() === "attente") { $("#contenu").innerHTML = PAGES.attente(); return; }
+  if (!derniereSynchro && !D.membres.length) { $("#contenu").innerHTML = `<p class="vide">Chargement des données…</p>`; return; }
+  const actif = document.activeElement; const garde = actif && actif.id && $("#contenu").contains(actif) && /INPUT|TEXTAREA/.test(actif.tagName) ? { id: actif.id, v: actif.value, pos: actif.selectionStart } : null;
+  $("#contenu").innerHTML = (VUES[vue] || VUES.accueil)();
+  if (garde) { const n = document.getElementById(garde.id); if (n) { n.value = garde.v; n.focus(); try { n.setSelectionRange(garde.pos, garde.pos); } catch (e) { /* type sans sélection */ } } }
 }
 
-/* ---------- Vues ---------- */
+/* ---------- Pages hors application ---------- */
+let modeAuth = "connexion";
+const PAGES = {
+  connexion() {
+    const titres = { connexion: "Connexion", inscription: "Créer mon compte", oubli: "Mot de passe oublié", nouveau: "Nouveau mot de passe" };
+    return `<section class="carte auth">
+      <img src="logo-sde.png" alt="" width="90" height="92" class="auth-logo">
+      <h1>${titres[modeAuth]}</h1>
+      <p class="aide">Espace réservé aux membres du Mouvement Prophético-Apostolique Soldats de l'Éternel.</p>
+      <form id="form-auth">
+        ${modeAuth === "inscription" ? `<label for="a-nom">Prénom et nom</label><input id="a-nom" name="nom" required autocomplete="name">` : ""}
+        ${modeAuth !== "nouveau" ? `<label for="a-email">Adresse e-mail</label><input id="a-email" name="email" type="email" required autocomplete="email">` : ""}
+        ${modeAuth !== "oubli" ? `<label for="a-mdp">Mot de passe${modeAuth === "inscription" || modeAuth === "nouveau" ? " (8 caractères minimum)" : ""}</label><input id="a-mdp" name="mdp" type="password" required minlength="${modeAuth === "connexion" ? 1 : 8}" autocomplete="${modeAuth === "connexion" ? "current-password" : "new-password"}">` : ""}
+        <p class="aide" id="auth-msg" role="alert"></p>
+        <p><button class="btn btn-or" type="submit" style="width:100%;justify-content:center">${{ connexion: "Se connecter", inscription: "Créer mon compte", oubli: "Recevoir le lien", nouveau: "Enregistrer le mot de passe" }[modeAuth]}</button></p>
+      </form>
+      <p class="auth-liens">
+        ${modeAuth !== "connexion" ? `<button class="lien" data-act="auth-mode" data-v="connexion">J'ai déjà un compte</button>` : `<button class="lien" data-act="auth-mode" data-v="inscription">Créer mon compte</button> · <button class="lien" data-act="auth-mode" data-v="oubli">Mot de passe oublié ?</button>`}
+      </p>
+      ${modeAuth === "inscription" ? `<p class="aide">Après votre demande, un responsable du mouvement vérifie votre identité et valide votre compte.</p>` : ""}
+    </section>`;
+  },
+  attente() {
+    return `<section class="carte auth">
+      <img src="logo-sde.png" alt="" width="90" height="92" class="auth-logo">
+      <h1>Compte en attente de validation</h1>
+      <p>Bienvenue ${esc(profil.nom || "")} ! Votre compte (${esc(profil.email)}) a bien été créé.</p>
+      <p>Un responsable du mouvement doit maintenant le valider. Vous aurez alors accès à la liste des membres, aux anniversaires, à l'agenda et à toutes les ressources.</p>
+      <p style="display:flex;gap:.5rem;flex-wrap:wrap;justify-content:center"><button class="btn" data-act="actualiser-profil">Vérifier à nouveau</button><button class="btn btn-ghost" data-act="deconnexion">Se déconnecter</button></p>
+    </section>`;
+  },
+  fiche() {
+    const f = ficheEtat;
+    if (f.etat === "chargement") return `<p class="vide">Chargement de votre fiche…</p>`;
+    if (f.etat === "invalide") return `<section class="carte auth"><h1>Lien expiré</h1><p>Ce lien n'est plus valable. Demandez-en un nouveau à un responsable du mouvement.</p></section>`;
+    if (f.etat === "merci") return `<section class="carte auth"><img src="logo-sde.png" alt="" width="90" height="92" class="auth-logo"><h1>Merci ${esc(f.data.prenoms || "")} !</h1><p>Votre fiche a été mise à jour. Que Dieu vous bénisse.</p></section>`;
+    const d = f.data || {};
+    const [m, j] = d.anniv ? d.anniv.split("-") : ["", ""];
+    return `<section class="carte auth" style="text-align:left">
+      <img src="logo-sde.png" alt="" width="80" height="82" class="auth-logo">
+      <h1 style="text-align:center">Complète ta fiche</h1>
+      <p style="text-align:center">Bonjour <b>${esc(nomComplet(d))}</b>, merci de vérifier et compléter vos informations pour le registre du ${esc(C().nomCourt)}.</p>
+      <form id="form-fiche">
+        <div class="champs">
+          <div><label for="p-j">Jour de naissance</label><select id="p-j" name="j"><option value="">Jour</option>${Array.from({ length: 31 }, (_, i) => `<option ${Number(j) === i + 1 ? "selected" : ""}>${i + 1}</option>`).join("")}</select></div>
+          <div><label for="p-m">Mois de naissance</label><select id="p-m" name="m"><option value="">Mois</option>${MOIS.map((n, i) => `<option value="${i + 1}" ${Number(m) === i + 1 ? "selected" : ""}>${n}</option>`).join("")}</select></div>
+          <div><label for="p-a">Année de naissance</label><input id="p-a" name="annee" type="number" min="1900" max="2100" value="${esc(d.annee || "")}"></div>
+          <div><label for="p-l">Lieu de naissance</label><input id="p-l" name="lieu_naissance" value="${esc(d.lieu_naissance || "")}"></div>
+          <div><label for="p-s">Sexe</label><select id="p-s" name="sexe"><option value="">—</option>${["Homme", "Femme"].map((s) => `<option ${d.sexe === s ? "selected" : ""}>${s}</option>`).join("")}</select></div>
+          <div><label for="p-e">E-mail</label><input id="p-e" name="email" type="email" value="${esc(d.email || "")}"></div>
+          <div class="large"><label for="p-q">Ville / quartier</label><input id="p-q" name="quartier" value="${esc(d.quartier || "")}"></div>
+        </div>
+        <p class="aide" id="fiche-msg" role="alert"></p>
+        <p><button class="btn btn-or" type="submit" style="width:100%;justify-content:center">Envoyer</button></p>
+      </form></section>`;
+  }
+};
+let ficheEtat = { etat: "chargement" };
+async function chargerFichePublique() {
+  const jeton = decodeURIComponent(location.hash.slice(7));
+  ficheEtat = { etat: "chargement", jeton }; rendre();
+  const { data, error } = await sb.rpc("fiche_par_lien", { p_jeton: jeton });
+  ficheEtat = error || !data ? { etat: "invalide" } : { etat: "form", jeton, data };
+  rendre();
+}
+
+/* ---------- Vues de l'application ---------- */
 const VUES = {
   accueil() {
-    const actifs = D.membres.filter((m) => m.actif !== false);
     const auj = anniversairesAVenir(0);
-    const bientot = anniversairesAVenir(Number(D.config.rappelJours) || 7).filter((x) => x.p.dans > 0);
-    const f = fondationInfo();
-    const iso = isoJour(aujourdhui());
-    const evts = D.evenements.filter((e) => e.date >= iso).sort((a, b) => (a.date + (a.heure || "")).localeCompare(b.date + (b.heure || ""))).slice(0, 4);
+    const bientot = anniversairesAVenir(Number(prefs.rappelJours) || 7).filter((x) => x.p.dans > 0);
+    const f = fondationInfo(); const iso = isoJour(aujourdhui());
+    const evts = D.evenements.filter((e) => e.date >= iso).sort(triEvt).slice(0, 4);
     const moisCourant = pad(new Date().getMonth() + 1);
-    const annivMois = actifs.filter((m) => (m.anniv || "").startsWith(moisCourant)).length;
-
+    const [ref, verset] = versetDuJour();
+    const epinglees = D.annonces.filter((a) => a.epingle);
+    const enAttente = peut("admin") ? D.profils.filter((p) => p.role === "attente").length : 0;
+    const prieresOuvertes = D.prieres.filter((p) => !p.exaucee).length;
     let heros;
-    if (!f) {
-      heros = `<h1>Anniversaire du mouvement</h1><p>Indiquez la date de fondation du mouvement pour afficher le compte à rebours et recevoir le rappel chaque année.</p>
-        <p style="margin-top:.8rem"><button class="btn btn-or" data-act="aller" data-v="reglages">Indiquer la date de fondation</button></p>`;
-    } else if (f.p.dans === 0) {
-      heros = `<p>Aujourd'hui, c'est l'anniversaire du mouvement !</p><p class="grand">${f.annees} ans</p><p>${esc(fondTxt())}</p>
-        <p style="margin-top:.8rem;display:flex;gap:.5rem;flex-wrap:wrap"><a class="btn btn-wa" href="${lienWaLibre(messageFondation())}" target="_blank" rel="noopener">Partager sur WhatsApp</a><button class="btn btn-or" data-act="partager-fondation">Partager</button></p>`;
-    } else {
-      heros = `<p>Anniversaire du mouvement</p><p class="grand compte">${f.p.dans === 1 ? "Demain" : `J − ${f.p.dans}`}</p>
-        <p>${f.annees} ans le ${dateFr(isoJour(f.p.date))} · ${esc(fondTxt())}</p>`;
-    }
+    if (!f) heros = `<h1>Anniversaire du mouvement</h1><p>Date de fondation non renseignée.</p>`;
+    else if (f.p.dans === 0) heros = `<p>Aujourd'hui, c'est l'anniversaire du mouvement !</p><p class="grand">${f.annees} ans</p><p>${esc(fondTxt())}</p>
+        <p style="margin-top:.8rem;display:flex;gap:.5rem;flex-wrap:wrap"><a class="btn btn-wa" href="${lienWaLibre(messageFondation())}" target="_blank" rel="noopener">Partager sur WhatsApp</a></p>`;
+    else heros = `<p>Anniversaire du mouvement</p><p class="grand compte">${f.p.dans === 1 ? "Demain" : `J − ${f.p.dans}`}</p><p>${f.annees} ans le ${dateFr(isoJour(f.p.date))} · ${esc(fondTxt())}</p>`;
     const braises = Array.from({ length: 12 }, (_, i) => `<i style="left:${(i * 83) % 100}%;animation-delay:${(i * 0.53).toFixed(2)}s"></i>`).join("");
-
     return `
       <section class="heros"><div class="braises" aria-hidden="true">${braises}</div>${heros}</section>
-      ${auj.length ? `<section class="carte alerte"><h2>🎂 Anniversaire${auj.length > 1 ? "s" : ""} aujourd'hui</h2><ul class="liste">${auj.map((x) => ligneAnniv(x)).join("")}</ul></section>` : ""}
+      ${enAttente ? `<section class="carte alerte"><h2>👤 ${pluriel(enAttente, "demande", "demandes")} d'accès</h2><p>Des personnes attendent que vous validiez leur compte.</p><button class="btn btn-sm" data-act="aller" data-v="reglages">Voir les demandes</button></section>` : ""}
+      ${auj.length ? `<section class="carte alerte"><h2>🎂 Anniversaire${auj.length > 1 ? "s" : ""} aujourd'hui</h2><ul class="liste">${auj.map(ligneAnniv).join("")}</ul></section>` : ""}
+      <section class="carte verset"><p class="verset-titre">Verset du jour</p><blockquote>« ${esc(verset)} »</blockquote><p class="verset-ref">${esc(ref)} <small>(Louis Segond 1910)</small> <button class="btn btn-sm btn-ghost" data-act="partager-verset">Partager</button></p></section>
       <div class="grille" style="margin:1rem 0">
-        <div class="carte stat"><b>${actifs.length}</b><span>membres actifs</span></div>
-        <div class="carte stat"><b>${annivMois}</b><span>anniversaires en ${MOIS[new Date().getMonth()]}</span></div>
-        <div class="carte stat"><b>${D.evenements.filter((e) => e.date >= iso).length}</b><span>événements à venir</span></div>
-        <div class="carte stat"><b>${D.ressources.length}</b><span>ressources</span></div>
+        <button class="carte stat" data-act="aller" data-v="membres"><b>${actifs().length}</b><span>membres actifs</span></button>
+        <button class="carte stat" data-act="aller" data-v="anniversaires"><b>${actifs().filter((m) => (m.anniv || "").startsWith(moisCourant)).length}</b><span>anniversaires en ${MOIS[new Date().getMonth()]}</span></button>
+        <button class="carte stat" data-act="aller" data-v="agenda"><b>${D.evenements.filter((e) => e.date >= iso).length}</b><span>événements à venir</span></button>
+        <button class="carte stat" data-act="aller" data-v="prieres"><b>${prieresOuvertes}</b><span>sujets de prière</span></button>
       </div>
-      <div class="grille-2">
+      ${epinglees.map((a) => `<section class="carte"><h2>📌 ${esc(a.titre)}</h2><div class="message-apercu">${esc(a.texte)}</div></section>`).join("")}
+      <div class="grille-2" style="margin-top:1rem">
         <section class="carte"><h2>Anniversaires à venir</h2>
-          ${bientot.length ? `<ul class="liste">${bientot.map((x) => ligneAnniv(x)).join("")}</ul>` : `<p class="vide">Aucun anniversaire dans les ${D.config.rappelJours} prochains jours.</p>`}
-          <p><button class="btn btn-ghost btn-sm" data-act="aller" data-v="anniversaires">Tous les anniversaires</button></p>
-        </section>
+          ${bientot.length ? `<ul class="liste">${bientot.map(ligneAnniv).join("")}</ul>` : `<p class="vide">Aucun anniversaire dans les ${prefs.rappelJours} prochains jours.</p>`}
+          <p><button class="btn btn-ghost btn-sm" data-act="aller" data-v="anniversaires">Tous les anniversaires</button></p></section>
         <section class="carte"><h2>Prochains rendez-vous</h2>
-          ${evts.length ? `<ul class="liste">${evts.map(ligneEvt).join("")}</ul>` : `<p class="vide">Aucun événement prévu.</p>`}
-          <p><button class="btn btn-ghost btn-sm" data-act="ajout-evt">+ Ajouter un événement</button></p>
-        </section>
+          ${evts.length ? `<ul class="liste">${evts.map((e) => ligneEvt(e)).join("")}</ul>` : `<p class="vide">Aucun événement prévu.</p>`}
+          <p><button class="btn btn-ghost btn-sm" data-act="aller" data-v="agenda">Tout l'agenda</button></p></section>
       </div>
-      ${D.membres.length === 0 ? `<section class="carte" style="margin-top:1rem"><h2>Bienvenue</h2><p>Commencez par ajouter les membres, ou importez un fichier de sauvegarde (y compris l'export « S.D.E. DIGITAL ») dans <b>Réglages</b>.</p>
-        <p style="display:flex;gap:.5rem;flex-wrap:wrap"><button class="btn" data-act="ajout-membre">+ Ajouter un membre</button><button class="btn btn-ghost" data-act="importer">Importer un fichier</button></p></section>` : ""}
       ${notifBandeau()}`;
   },
 
   membres() {
-    const F = filtres.membres;
-    const q = F.q.toLowerCase();
-    const liste = D.membres
-      .filter((m) => (F.archives ? m.actif === false : m.actif !== false))
-      .filter((m) => !F.statut || m.statut === F.statut)
-      .filter((m) => !F.implantation || m.implantation === F.implantation)
-      .filter((m) => !q || [m.prenoms, m.nom, m.matricule, m.telephone, m.fonction, m.eglise, m.pole].join(" ").toLowerCase().includes(q))
-      .sort((a, b) => (a.nom || "").localeCompare(b.nom || "") || (a.prenoms || "").localeCompare(b.prenoms || ""));
-    const impl = [...new Set([...IMPLANTATIONS, ...D.membres.map((m) => m.implantation).filter(Boolean)])];
+    const F = filtres.membres; const q = norm(F.q);
+    const liste = D.membres.filter((m) => (F.archives ? m.actif === false : m.actif !== false))
+      .filter((m) => !F.statut || m.statut === F.statut).filter((m) => !F.implantation || m.implantation === F.implantation)
+      .filter((m) => !q || norm([m.prenoms, m.nom, m.matricule, m.telephone, m.fonction, m.eglise, m.pole, m.lieu_naissance].join(" ")).includes(q)).sort(triNom);
+    const impl = [...new Set([...structuresDe("implantation").map((s) => s.nom), ...D.membres.map((m) => m.implantation).filter(Boolean)])];
     const stat = [...new Set([...STATUTS, ...D.membres.map((m) => m.statut).filter(Boolean)])];
     return `
-      <div class="outils">
-        <h1>Membres</h1>
+      <div class="outils"><h1>Membres</h1>
         <input type="search" id="f-q" placeholder="Rechercher un nom, un téléphone, une fonction…" value="${esc(F.q)}" aria-label="Rechercher">
         <select id="f-statut" aria-label="Statut"><option value="">Tous les statuts</option>${stat.map((s) => `<option ${s === F.statut ? "selected" : ""}>${esc(s)}</option>`).join("")}</select>
         <select id="f-impl" aria-label="Implantation"><option value="">Toutes les implantations</option>${impl.map((s) => `<option ${s === F.implantation ? "selected" : ""}>${esc(s)}</option>`).join("")}</select>
-        <button class="btn" data-act="ajout-membre">+ Nouveau membre</button>
-        <button class="btn btn-ghost" data-act="export-csv">Exporter (CSV)</button>
+        ${peut("membres") ? `<button class="btn" data-act="ajout-membre">+ Nouveau membre</button>` : ""}
+        ${peut("membres") ? `<button class="btn btn-ghost" data-act="export-csv">Exporter (CSV)</button>` : ""}
         <label class="case" style="margin:0"><input type="checkbox" id="f-archives" ${F.archives ? "checked" : ""}> Voir les archivés</label>
       </div>
-      <section class="carte">
-        <p class="aide">${pluriel(liste.length, "membre")}</p>
+      <section class="carte"><p class="aide">${pluriel(liste.length, "membre")} · touchez un nom pour voir la fiche</p>
         ${liste.length ? `<ul class="liste">${liste.map((m) => `
-          <li class="ligne">
-            <span class="pastille">${esc(initiales(m))}</span>
-            <div class="ligne-corps">
-              <p class="ligne-titre">${esc(nomComplet(m))}</p>
-              <p class="ligne-sous">${[m.statut && `<span class="etiquette">${esc(m.statut)}</span>`, m.fonction && esc(m.fonction), m.anniv && `🎂 ${jourMois(m.anniv)}${m.annee && Number(m.annee) > 1900 ? " " + m.annee : ""}`, m.lieuNaissance && `né·e à ${esc(m.lieuNaissance)}`, m.implantation && esc(m.implantation)].filter(Boolean).join(" · ")}</p>
-            </div>
-            <span class="ligne-actions">
-              ${m.telephone ? `<a class="btn btn-sm btn-ghost" href="tel:${esc(String(m.telephone).replace(/\s/g, ""))}" aria-label="Appeler">📞</a><a class="btn btn-sm btn-wa" href="${lienWa(m.telephone, "")}" target="_blank" rel="noopener" aria-label="WhatsApp">WA</a>` : ""}
-              <button class="btn btn-sm" data-act="edit-membre" data-id="${m.id}">Modifier</button>
-            </span>
+          <li class="ligne cliquable" data-act="fiche-membre" data-id="${m.id}">
+            ${pastille(m)}
+            <div class="ligne-corps"><p class="ligne-titre">${esc(nomComplet(m))}</p>
+              <p class="ligne-sous">${[m.statut && `<span class="etiquette">${esc(m.statut)}</span>`, m.fonction && esc(m.fonction), m.anniv && `🎂 ${jourMois(m.anniv)}${m.annee ? " " + m.annee : ""}`, m.implantation && esc(m.implantation)].filter(Boolean).join(" · ")}</p></div>
+            <span class="ligne-actions">${m.telephone ? `<a class="btn btn-sm btn-ghost" href="tel:${esc(String(m.telephone).replace(/\s/g, ""))}" aria-label="Appeler">📞</a><a class="btn btn-sm btn-wa" href="${lienWa(m.telephone, "")}" target="_blank" rel="noopener" aria-label="WhatsApp">WA</a>` : ""}</span>
           </li>`).join("")}</ul>` : `<p class="vide">Aucun membre ne correspond.</p>`}
       </section>`;
   },
 
   anniversaires() {
-    const avecDate = D.membres.filter((m) => m.actif !== false && m.anniv);
-    const sansDate = D.membres.filter((m) => m.actif !== false && !m.anniv);
-    const prochains = anniversairesAVenir(30);
-    const f = fondationInfo();
+    const avecDate = actifs().filter((m) => m.anniv); const sansDate = actifs().filter((m) => !m.anniv);
+    const prochains = anniversairesAVenir(30); const f = fondationInfo();
     const parMois = MOIS.map((nom, i) => ({ nom, liste: avecDate.filter((m) => m.anniv.startsWith(pad(i + 1))).sort((a, b) => a.anniv.localeCompare(b.anniv)) }));
-    const debut = new Date().getMonth();
-    const ordre = [...parMois.slice(debut), ...parMois.slice(0, debut)];
+    const debut = new Date().getMonth(); const ordre = [...parMois.slice(debut), ...parMois.slice(0, debut)];
     return `
-      <div class="outils">
-        <h1>Anniversaires</h1>
+      <div class="outils"><h1>Anniversaires</h1>
         <button class="btn btn-or" data-act="export-ics-anniv">📅 Ajouter les rappels à mon agenda</button>
-        <button class="btn btn-ghost" data-act="notifs">🔔 Activer les notifications</button>
-      </div>
+        <button class="btn btn-ghost" data-act="notifs">🔔 Activer les notifications</button></div>
       <p class="aide" style="margin-top:-.5rem;margin-bottom:1rem">« Ajouter les rappels à mon agenda » crée un fichier à ouvrir sur le téléphone : chaque anniversaire (et celui du mouvement) revient tous les ans avec une alerte à 8 h, même si l'application est fermée.</p>
-      <section class="carte">
-        <h2>Anniversaire du mouvement</h2>
+      <section class="carte"><h2>Anniversaire du mouvement</h2>
         ${f ? `<ul class="liste"><li class="ligne"><span class="pastille rouge">🔥</span><div class="ligne-corps"><p class="ligne-titre">${f.annees} ans — ${dateFr(isoJour(f.p.date))}</p><p class="ligne-sous">${f.p.dans === 0 ? "C'est aujourd'hui !" : dansTexte(f.p.dans)} · ${esc(fondTxt())}</p></div>
-          <span class="ligne-actions"><a class="btn btn-sm btn-wa" href="${lienWaLibre(messageFondation())}" target="_blank" rel="noopener">WhatsApp</a><button class="btn btn-sm btn-ghost" data-act="partager-fondation">Partager</button></span></li></ul>`
-          : `<p>Date de fondation non renseignée. <button class="btn btn-sm" data-act="aller" data-v="reglages">La renseigner</button></p>`}
-      </section>
-      <section class="carte"><h2>Les 30 prochains jours</h2>
-        ${prochains.length ? `<ul class="liste">${prochains.map((x) => ligneAnniv(x)).join("")}</ul>` : `<p class="vide">Aucun anniversaire dans les 30 prochains jours.</p>`}
-      </section>
+          <span class="ligne-actions"><a class="btn btn-sm btn-wa" href="${lienWaLibre(messageFondation())}" target="_blank" rel="noopener">WhatsApp</a></span></li></ul>` : `<p>Date de fondation non renseignée.</p>`}</section>
+      <section class="carte"><h2>Les 30 prochains jours</h2>${prochains.length ? `<ul class="liste">${prochains.map(ligneAnniv).join("")}</ul>` : `<p class="vide">Aucun anniversaire dans les 30 prochains jours.</p>`}</section>
       <section class="carte"><h2>Calendrier de l'année</h2>
         ${ordre.map((mo) => `<p class="mois-titre">${mo.nom[0].toUpperCase() + mo.nom.slice(1)} <small class="aide">· ${pluriel(mo.liste.length, "anniversaire")}</small></p>
-          ${mo.liste.length ? `<ul class="liste">${mo.liste.map((m) => `<li class="ligne"><span class="date-bloc"><b>${Number(m.anniv.slice(3))}</b><small>${MOIS_COURT[Number(m.anniv.slice(0, 2)) - 1]}</small></span><div class="ligne-corps"><p class="ligne-titre">${esc(nomComplet(m))}</p><p class="ligne-sous">${esc(m.fonction || m.statut || "")}</p></div><span class="ligne-actions">${m.telephone ? `<a class="btn btn-sm btn-wa" href="${lienWa(m.telephone, messageAnniv(m))}" target="_blank" rel="noopener">Vœux</a>` : ""}</span></li>`).join("")}</ul>` : ""}`).join("")}
+          ${mo.liste.length ? `<ul class="liste">${mo.liste.map((m) => `<li class="ligne"><span class="date-bloc"><b>${Number(m.anniv.slice(3))}</b><small>${MOIS_COURT[Number(m.anniv.slice(0, 2)) - 1]}</small></span><div class="ligne-corps"><p class="ligne-titre">${esc(nomComplet(m))}</p><p class="ligne-sous">${esc(m.fonction || m.statut || "")}</p></div><span class="ligne-actions"><button class="btn btn-sm btn-ghost" data-act="affiche" data-id="${m.id}">Affiche</button>${m.telephone ? `<a class="btn btn-sm btn-wa" href="${lienWa(m.telephone, messageAnniv(m))}" target="_blank" rel="noopener">Vœux</a>` : ""}</span></li>`).join("")}</ul>` : ""}`).join("")}
       </section>
-      ${sansDate.length ? `<section class="carte"><h2>Date d'anniversaire manquante</h2><p class="aide">Complétez ces fiches pour ne pas oublier leurs anniversaires.</p><ul class="liste">${sansDate.map((m) => `<li class="ligne"><span class="pastille">${esc(initiales(m))}</span><div class="ligne-corps"><p class="ligne-titre">${esc(nomComplet(m))}</p></div><button class="btn btn-sm" data-act="edit-membre" data-id="${m.id}">Compléter</button></li>`).join("")}</ul></section>` : ""}`;
+      ${sansDate.length ? `<section class="carte"><h2>Date d'anniversaire manquante</h2><p class="aide">${peut("membres") ? "Envoyez à chacun un lien « Complète ta fiche » : il remplit lui-même sa date et son lieu de naissance." : "Ces fiches doivent être complétées par un responsable."}</p>
+        <ul class="liste">${sansDate.map((m) => `<li class="ligne">${pastille(m)}<div class="ligne-corps"><p class="ligne-titre">${esc(nomComplet(m))}</p></div>${peut("membres") ? `<span class="ligne-actions"><button class="btn btn-sm" data-act="lien-fiche" data-id="${m.id}">Envoyer le lien</button></span>` : ""}</li>`).join("")}</ul></section>` : ""}`;
   },
 
   agenda() {
     const iso = isoJour(aujourdhui());
-    const tri = (a, b) => (a.date + (a.heure || "")).localeCompare(b.date + (b.heure || ""));
-    const avenir = D.evenements.filter((e) => e.date >= iso).sort(tri);
-    const passes = D.evenements.filter((e) => e.date < iso).sort(tri).reverse();
+    const avenir = D.evenements.filter((e) => e.date >= iso).sort(triEvt);
+    const passes = D.evenements.filter((e) => e.date < iso).sort(triEvt).reverse();
+    const absents = absentsARecontacter();
     return `
-      <div class="outils">
-        <h1>Agenda</h1>
-        <button class="btn" data-act="ajout-evt">+ Nouvel événement</button>
-        <button class="btn btn-ghost" data-act="export-ics-evt">📅 Exporter vers mon agenda</button>
-      </div>
-      <section class="carte"><h2>À venir</h2>
-        ${avenir.length ? `<ul class="liste">${avenir.map((e) => ligneEvt(e, true)).join("")}</ul>` : `<p class="vide">Aucun événement à venir.</p>`}
-      </section>
+      <div class="outils"><h1>Agenda et présences</h1>
+        ${peut("agenda") ? `<button class="btn" data-act="ajout-evt">+ Nouvel événement</button>` : ""}
+        <button class="btn btn-ghost" data-act="export-ics-evt">📅 Exporter vers mon agenda</button></div>
+      <section class="carte"><h2>À venir</h2>${avenir.length ? `<ul class="liste">${avenir.map((e) => ligneEvt(e, true)).join("")}</ul>` : `<p class="vide">Aucun événement à venir.</p>`}</section>
       <section class="carte"><h2>Passés</h2>
-        ${passes.length ? `<ul class="liste">${(filtres.agenda.passes ? passes : passes.slice(0, 5)).map((e) => ligneEvt(e, true)).join("")}</ul>
-          ${passes.length > 5 && !filtres.agenda.passes ? `<button class="btn btn-ghost btn-sm" data-act="voir-passes">Voir les ${passes.length} événements passés</button>` : ""}` : `<p class="vide">Aucun événement passé.</p>`}
-      </section>`;
+        ${passes.length ? `<ul class="liste">${(filtres.agenda.passes ? passes : passes.slice(0, 8)).map((e) => ligneEvt(e, true)).join("")}</ul>
+          ${passes.length > 8 && !filtres.agenda.passes ? `<button class="btn btn-ghost btn-sm" data-act="voir-passes">Voir les ${passes.length} événements passés</button>` : ""}` : `<p class="vide">Aucun événement passé.</p>`}</section>
+      ${absents ? `<section class="carte"><h2>À recontacter</h2><p class="aide">Membres absents aux ${absents.n} derniers rassemblements pointés.</p>
+        ${absents.liste.length ? `<ul class="liste">${absents.liste.map((m) => `<li class="ligne">${pastille(m)}<div class="ligne-corps"><p class="ligne-titre">${esc(nomComplet(m))}</p><p class="ligne-sous">Assiduité : ${assiduite(m.id).texte}</p></div>${m.telephone ? `<span class="ligne-actions"><a class="btn btn-sm btn-wa" href="${lienWa(m.telephone, `Bonjour ${prenom(m)}, tu nous as manqué ces derniers temps au ${C().nomCourt}. Comment vas-tu ? Nous prions pour toi. 🙏`)}" target="_blank" rel="noopener">Prendre des nouvelles</a></span>` : ""}</li>`).join("")}</ul>` : `<p class="vide">Tout le monde était là au moins une fois. Gloire à Dieu !</p>`}</section>` : ""}`;
   },
 
-  ressources() {
-    const F = filtres.ressources;
-    const q = F.q.toLowerCase();
-    const liste = D.ressources
-      .filter((r) => !F.type || r.type === F.type)
-      .filter((r) => !q || [r.titre, r.auteur, r.categorie, r.description].join(" ").toLowerCase().includes(q))
-      .sort((a, b) => (b.date || "").localeCompare(a.date || ""));
+  prieres() {
+    const ouvertes = D.prieres.filter((p) => !p.exaucee); const exaucees = D.prieres.filter((p) => p.exaucee);
+    const carte = (p) => {
+      const n = D.priants.filter((x) => x.priere_id === p.id).length;
+      const moi = D.priants.some((x) => x.priere_id === p.id && x.compte === session.user.id);
+      const gerer = p.auteur === session.user.id || peut("contenu");
+      return `<section class="carte priere ${p.exaucee ? "exaucee" : ""}">
+        <p class="ligne-sous">${esc(p.nom_affiche || "Anonyme")} · ${dateCourte(p.cree)}${p.exaucee ? ' · <span class="etiquette or">Exaucée ✓</span>' : ""}</p>
+        <p class="priere-sujet">${esc(p.sujet)}</p>
+        ${p.temoignage ? `<div class="message-apercu"><b>Témoignage :</b> ${esc(p.temoignage)}</div>` : ""}
+        <p style="display:flex;gap:.4rem;flex-wrap:wrap;margin:.6rem 0 0">
+          ${!p.exaucee ? `<button class="btn btn-sm ${moi ? "btn-or" : "btn-ghost"}" data-act="je-prie" data-id="${p.id}">🙏 ${moi ? "Je prie" : "Je vais prier"} · ${n}</button>` : `<span class="aide">🙏 ${pluriel(n, "personne a prié", "personnes ont prié")}</span>`}
+          ${gerer && !p.exaucee ? `<button class="btn btn-sm btn-ghost" data-act="exaucee" data-id="${p.id}">Marquer exaucée</button>` : ""}
+          ${gerer ? `<button class="btn btn-sm btn-ghost" data-act="suppr-priere" data-id="${p.id}">Supprimer</button>` : ""}
+        </p></section>`;
+    };
+    return `<h1>Mur de prières</h1>
+      <section class="carte"><h2>Déposer un sujet de prière</h2>
+        <form id="form-priere"><label for="pr-sujet">Votre sujet</label><textarea id="pr-sujet" name="sujet" required maxlength="1500" placeholder="Pour quoi voulez-vous que la famille prie ?"></textarea>
+          <label class="case"><input type="checkbox" name="anonyme"> Rester anonyme</label>
+          <p style="margin-top:.8rem"><button class="btn btn-or" type="submit">Déposer</button></p></form>
+        <p class="aide">Les sujets sont visibles par tous les membres connectés.</p></section>
+      <h2 style="margin-top:1.2rem">Sujets en cours (${ouvertes.length})</h2>
+      ${ouvertes.length ? ouvertes.map(carte).join("") : `<section class="carte"><p class="vide">Aucun sujet en cours.</p></section>`}
+      ${exaucees.length ? `<h2 style="margin-top:1.2rem">Prières exaucées (${exaucees.length})</h2>${exaucees.map(carte).join("")}` : ""}`;
+  },
+
+  finances() {
+    if (!peut("finances")) {
+      const miennes = D.operations;
+      return `<h1>Mes contributions</h1><section class="carte">
+        ${profil.membre_id ? (miennes.length ? `<ul class="liste">${miennes.map(ligneOp).join("")}</ul><p class="aide">Total : <b>${argent(miennes.filter((o) => o.sens === "entree").reduce((s, o) => s + Number(o.montant), 0))}</b></p>` : `<p class="vide">Aucune contribution enregistrée à votre nom.</p>`)
+          : `<p class="vide">Votre compte n'est pas encore relié à votre fiche de membre. Demandez-le à un administrateur.</p>`}</section>`;
+    }
+    const F = filtres.finances; const ym = F.mois; const annee = ym.slice(0, 4);
+    const duMois = D.operations.filter((o) => (o.mois || String(o.date).slice(0, 7)) === ym);
+    const total = (l, s) => l.filter((o) => o.sens === s).reduce((t, o) => t + Number(o.montant || 0), 0);
+    const deLAnnee = D.operations.filter((o) => String(o.date).startsWith(annee));
+    const caisse = total(D.operations, "entree") - total(D.operations, "sortie");
+    const cotis = actifs().sort(triNom).map((m) => ({ m, paye: duMois.filter((o) => o.categorie === "Cotisation" && o.membre_id === m.id).reduce((t, o) => t + Number(o.montant), 0) }));
+    const attendu = Number(D.reglages.finances.cotisationMensuelle) || 0;
+    const parCat = (l) => Object.entries(l.reduce((acc, o) => { const k = `${o.sens === "entree" ? "＋" : "－"} ${o.categorie}`; acc[k] = (acc[k] || 0) + Number(o.montant); return acc; }, {})).sort((a, b) => b[1] - a[1]);
+    const payes = cotis.filter((c) => c.paye > 0).length;
+    return `
+      <div class="outils"><h1>Finances</h1>
+        <input type="month" id="fin-mois" value="${esc(ym)}" aria-label="Mois">
+        <button class="btn" data-act="ajout-op" data-v="entree">+ Entrée</button>
+        <button class="btn btn-danger" data-act="ajout-op" data-v="sortie">− Dépense</button>
+        <button class="btn btn-ghost" data-act="export-ops">Exporter ${annee} (CSV)</button></div>
+      <div class="grille">
+        <div class="carte stat"><b class="vert">${argent(total(duMois, "entree"))}</b><span>entrées en ${moisFr(ym)}</span></div>
+        <div class="carte stat"><b class="rouge-t">${argent(total(duMois, "sortie"))}</b><span>dépenses en ${moisFr(ym)}</span></div>
+        <div class="carte stat"><b>${argent(total(duMois, "entree") - total(duMois, "sortie"))}</b><span>solde du mois</span></div>
+        <div class="carte stat"><b>${argent(caisse)}</b><span>caisse (depuis le début)</span></div>
+      </div>
+      <section class="carte" style="margin-top:1rem"><h2>Cotisations de ${moisFr(ym)}</h2>
+        <p class="aide">${payes} sur ${cotis.length} membres à jour${attendu ? ` · cotisation attendue : ${argent(attendu)}` : ""}</p>
+        <ul class="liste">${cotis.map(({ m, paye }) => `<li class="ligne">${pastille(m, paye ? "" : "gris")}<div class="ligne-corps"><p class="ligne-titre">${esc(nomComplet(m))}</p><p class="ligne-sous">${paye ? `<span class="etiquette or">Payé : ${argent(paye)}</span>` : "Pas encore payé"}</p></div>
+          <span class="ligne-actions"><button class="btn btn-sm" data-act="ajout-cotis" data-id="${m.id}">Enregistrer</button>${!paye && m.telephone ? `<a class="btn btn-sm btn-wa" href="${lienWa(m.telephone, messageCotisation(m, ym))}" target="_blank" rel="noopener">Relancer</a>` : ""}</span></li>`).join("")}</ul></section>
+      <div class="grille-2" style="margin-top:1rem">
+        <section class="carte"><h2>Bilan de ${moisFr(ym)}</h2>${barres(parCat(duMois), argent)}</section>
+        <section class="carte"><h2>Bilan ${annee}</h2>${barres(parCat(deLAnnee), argent)}<p class="aide">Entrées ${argent(total(deLAnnee, "entree"))} · Dépenses ${argent(total(deLAnnee, "sortie"))}</p></section>
+      </div>
+      <section class="carte" style="margin-top:1rem"><h2>Opérations de ${moisFr(ym)}</h2>${duMois.length ? `<ul class="liste">${duMois.map(ligneOp).join("")}</ul>` : `<p class="vide">Aucune opération ce mois-ci.</p>`}</section>`;
+  },
+
+  bibliotheque() {
+    const F = filtres.biblio; const q = norm(F.q);
+    const liste = D.ressources.filter((r) => !F.type || r.type === F.type).filter((r) => !q || norm([r.titre, r.auteur, r.categorie, r.description].join(" ")).includes(q));
     const ico = { Enseignement: "✝", Livre: "📖", Document: "📄", Audio: "🎧", Vidéo: "🎬", Image: "🖼", Lien: "🔗", Chant: "🎵" };
     return `
-      <div class="outils">
-        <h1>Ressources</h1>
+      <div class="outils"><h1>Bibliothèque</h1>
         <input type="search" id="r-q" placeholder="Rechercher une ressource…" value="${esc(F.q)}" aria-label="Rechercher">
         <select id="r-type" aria-label="Type"><option value="">Tous les types</option>${TYPES_RES.map((t) => `<option ${t === F.type ? "selected" : ""}>${t}</option>`).join("")}</select>
-        <button class="btn" data-act="ajout-res">+ Nouvelle ressource</button>
-      </div>
-      <p class="aide" style="margin-top:-.5rem;margin-bottom:1rem">Enregistrez ici les liens vers vos enseignements, livres, audios et vidéos (Google Drive, YouTube, site du mouvement…) pour les retrouver et les partager en un geste.</p>
-      <section class="carte">
-        ${liste.length ? `<ul class="liste">${liste.map((r) => `
-          <li class="ligne">
-            <span class="pastille or">${ico[r.type] || "•"}</span>
-            <div class="ligne-corps">
-              <p class="ligne-titre">${r.lien ? `<a href="${esc(r.lien)}" target="_blank" rel="noopener">${esc(r.titre)}</a>` : esc(r.titre)}</p>
-              <p class="ligne-sous">${[`<span class="etiquette or">${esc(r.type)}</span>`, r.auteur && esc(r.auteur), r.categorie && esc(r.categorie)].filter(Boolean).join(" · ")}</p>
-              ${r.description ? `<p class="ligne-sous">${esc(r.description)}</p>` : ""}
-            </div>
-            <span class="ligne-actions">
-              <button class="btn btn-sm btn-wa" data-act="wa-res" data-id="${r.id}">WA</button>
-              <button class="btn btn-sm btn-ghost" data-act="partager-res" data-id="${r.id}">Partager</button>
-              <button class="btn btn-sm" data-act="edit-res" data-id="${r.id}">Modifier</button>
-            </span>
-          </li>`).join("")}</ul>` : `<p class="vide">Aucune ressource${q || F.type ? " ne correspond" : " pour le moment"}.</p>`}
-      </section>`;
+        ${peut("contenu") ? `<button class="btn" data-act="ajout-res">+ Nouvelle ressource</button>` : ""}</div>
+      <p class="aide" style="margin-top:-.5rem;margin-bottom:1rem">Enseignements, livres, audios et vidéos du mouvement. Les vidéos YouTube, les audios et les fichiers Google Drive se lisent directement dans l'application.</p>
+      <section class="carte">${liste.length ? `<ul class="liste">${liste.map((r) => `
+        <li class="ligne"><span class="pastille or">${ico[r.type] || "•"}</span>
+          <div class="ligne-corps"><p class="ligne-titre">${esc(r.titre)}</p>
+            <p class="ligne-sous">${[`<span class="etiquette or">${esc(r.type)}</span>`, r.auteur && esc(r.auteur), r.categorie && esc(r.categorie)].filter(Boolean).join(" · ")}</p>
+            ${r.description ? `<p class="ligne-sous">${esc(r.description)}</p>` : ""}</div>
+          <span class="ligne-actions">
+            ${r.lien ? `<button class="btn btn-sm btn-or" data-act="lire" data-id="${r.id}">${lecteur(r.lien) ? "▶ Lire" : "Ouvrir"}</button>` : ""}
+            <button class="btn btn-sm btn-wa" data-act="wa-res" data-id="${r.id}">WA</button>
+            ${peut("contenu") ? `<button class="btn btn-sm" data-act="edit-res" data-id="${r.id}">Modifier</button>` : ""}
+          </span></li>`).join("")}</ul>` : `<p class="vide">Aucune ressource${q || F.type ? " ne correspond" : " pour le moment"}.</p>`}</section>`;
+  },
+
+  programmes() {
+    const mon = profil.membre_id;
+    return `
+      <div class="outils"><h1>Programmes</h1>${peut("contenu") ? `<button class="btn" data-act="ajout-prog">+ Nouveau programme</button>` : ""}</div>
+      <p class="aide" style="margin-top:-.5rem;margin-bottom:1rem">Soldier's Academy, Aleph 12, Love School, IN FIRE… Suivez les inscriptions et la progression de chacun.</p>
+      ${D.programmes.map((p) => {
+        const ins = D.inscriptions.filter((i) => i.programme_id === p.id);
+        const moi = mon && ins.find((i) => i.membre_id === mon);
+        const moy = ins.length ? Math.round(ins.reduce((s, i) => s + (i.progression || 0), 0) / ins.length) : 0;
+        return `<section class="carte"><h2>${esc(p.nom)} ${p.actif === false ? '<span class="etiquette">terminé</span>' : ""}</h2>
+          ${p.description ? `<p>${esc(p.description)}</p>` : ""}
+          <p class="ligne-sous">${[p.debut && `Du ${dateCourte(p.debut)}`, p.fin && `au ${dateCourte(p.fin)}`, p.responsable && `Responsable : ${esc(p.responsable)}`].filter(Boolean).join(" ")}</p>
+          <p class="ligne-sous">${pluriel(ins.length, "inscrit")}${ins.length ? ` · progression moyenne ${moy} %` : ""}</p>
+          ${moi ? `<p><span class="etiquette or">Vous êtes inscrit·e : ${esc(moi.statut)} · ${moi.progression || 0} %</span></p><div class="barre"><i style="width:${moi.progression || 0}%"></i></div>` : ""}
+          <p style="display:flex;gap:.4rem;flex-wrap:wrap;margin-top:.6rem">
+            ${peut("contenu") ? `<button class="btn btn-sm" data-act="inscrits" data-id="${p.id}">Inscriptions et suivi</button><button class="btn btn-sm btn-ghost" data-act="edit-prog" data-id="${p.id}">Modifier</button>` : ""}
+            <button class="btn btn-sm btn-wa" data-act="wa-prog" data-id="${p.id}">Partager</button></p></section>`;
+      }).join("") || `<section class="carte"><p class="vide">Aucun programme.</p></section>`}`;
   },
 
   annonces() {
-    const liste = [...D.annonces].sort((a, b) => (b.date || "").localeCompare(a.date || ""));
+    const liste = [...D.annonces].sort((a, b) => (b.epingle - a.epingle) || (b.date || "").localeCompare(a.date || ""));
     return `
-      <div class="outils">
-        <h1>Annonces</h1>
-        <button class="btn" data-act="ajout-ann">+ Nouvelle annonce</button>
+      <div class="outils"><h1>Annonces</h1>${peut("contenu") ? `<button class="btn" data-act="ajout-ann">+ Nouvelle annonce</button>` : ""}</div>
+      ${liste.length ? liste.map((a) => `<section class="carte"><h2>${a.epingle ? "📌 " : ""}${esc(a.titre)}</h2><p class="aide">${dateFr(a.date)}</p>
+        <div class="message-apercu">${esc(a.texte)}</div>
+        <p style="display:flex;gap:.5rem;flex-wrap:wrap;margin-top:.8rem">
+          <a class="btn btn-wa btn-sm" href="${lienWaLibre(texteAnnonce(a))}" target="_blank" rel="noopener">Diffuser sur WhatsApp</a>
+          <button class="btn btn-ghost btn-sm" data-act="partager-ann" data-id="${a.id}">Partager</button>
+          ${peut("contenu") ? `<button class="btn btn-sm" data-act="edit-ann" data-id="${a.id}">Modifier</button>` : ""}</p></section>`).join("")
+        : `<section class="carte"><p class="vide">Aucune annonce pour le moment.</p></section>`}`;
+  },
+
+  organisation() {
+    const bloc = (type, titre) => `<section class="carte"><h2>${titre}</h2>
+      ${peut("admin") ? `<p><button class="btn btn-sm" data-act="ajout-struct" data-v="${type}">+ Ajouter</button></p>` : ""}
+      <ul class="liste">${structuresDe(type).map((s) => { const r = membre(s.responsable_id); const n = membresDe(s).length; return `<li class="ligne">
+        <span class="pastille ${type === "pole" ? "or" : "rouge"}">${esc(s.code || "•")}</span>
+        <div class="ligne-corps"><p class="ligne-titre">${esc(s.nom)}</p><p class="ligne-sous">${pluriel(n, "membre")}${r ? ` · Responsable : ${esc(nomComplet(r))}` : " · Responsable à désigner"}</p>${s.description ? `<p class="ligne-sous">${esc(s.description)}</p>` : ""}</div>
+        <span class="ligne-actions"><button class="btn btn-sm btn-ghost" data-act="voir-struct" data-id="${s.id}">Membres</button>${peut("admin") ? `<button class="btn btn-sm" data-act="edit-struct" data-id="${s.id}">Modifier</button>` : ""}</span></li>`; }).join("")}</ul></section>`;
+    const a = actifs(); const compte = (f) => Object.entries(a.reduce((acc, m) => { const k = f(m) || "Non renseigné"; acc[k] = (acc[k] || 0) + 1; return acc; }, {})).sort((x, y) => y[1] - x[1]);
+    const adh = compte((m) => m.adhesion ? m.adhesion.slice(0, 4) : "").sort((x, y) => x[0].localeCompare(y[0]));
+    const pointes = evenementsPointes();
+    const moyenne = pointes.length ? Math.round(pointes.reduce((s, e) => s + D.presences.filter((p) => p.evenement_id === e.id).length, 0) / pointes.length) : 0;
+    const complet = a.filter((m) => m.anniv && m.annee && m.lieu_naissance).length;
+    return `<h1>Organisation et statistiques</h1>
+      <div class="grille" style="margin-bottom:1rem">
+        <div class="carte stat"><b>${a.length}</b><span>membres actifs</span></div>
+        <div class="carte stat"><b>${structuresDe("implantation").length}</b><span>implantations</span></div>
+        <div class="carte stat"><b>${moyenne}</b><span>présents en moyenne par rassemblement</span></div>
+        <div class="carte stat"><b>${a.length ? Math.round((complet / a.length) * 100) : 0} %</b><span>fiches complètes (date, année, lieu)</span></div>
       </div>
-      <p class="aide" style="margin-top:-.5rem;margin-bottom:1rem">Rédigez une annonce une fois, puis diffusez-la sur WhatsApp (groupe ou contact) ou par tout autre moyen de partage.</p>
-      ${liste.length ? liste.map((a) => `
-        <section class="carte">
-          <h2>${esc(a.titre)}</h2>
-          <p class="aide">${dateFr(a.date)}</p>
-          <div class="message-apercu">${esc(a.texte)}</div>
-          <p style="display:flex;gap:.5rem;flex-wrap:wrap;margin-top:.8rem">
-            <a class="btn btn-wa btn-sm" href="${lienWaLibre(texteAnnonce(a))}" target="_blank" rel="noopener">Diffuser sur WhatsApp</a>
-            <button class="btn btn-ghost btn-sm" data-act="partager-ann" data-id="${a.id}">Partager</button>
-            <button class="btn btn-sm" data-act="edit-ann" data-id="${a.id}">Modifier</button>
-          </p>
-        </section>`).join("") : `<section class="carte"><p class="vide">Aucune annonce pour le moment.</p></section>`}`;
+      ${bloc("pole", "Les pôles")}${bloc("implantation", "Les implantations")}
+      <div class="grille-2" style="margin-top:1rem">
+        <section class="carte"><h2>Membres par implantation</h2>${barres(compte((m) => m.implantation))}</section>
+        <section class="carte"><h2>Membres par pôle</h2>${barres(compte((m) => m.pole))}</section>
+        <section class="carte"><h2>Hommes et femmes</h2>${barres(compte((m) => m.sexe))}</section>
+        <section class="carte"><h2>Statuts</h2>${barres(compte((m) => m.statut))}</section>
+        <section class="carte"><h2>Entrées dans le mouvement</h2>${barres(adh)}</section>
+        <section class="carte"><h2>Présences aux derniers rassemblements</h2>${barres(pointes.slice(0, 8).map((e) => [`${dateCourte(e.date)} · ${e.titre}`, D.presences.filter((p) => p.evenement_id === e.id).length + (e.visiteurs || 0)]))}</section>
+      </div>`;
+  },
+
+  carte() {
+    const m = membre(profil.membre_id);
+    return `<h1>Ma carte de membre</h1>
+      ${m ? `<section class="carte" style="text-align:center"><canvas id="canvas-carte" class="apercu-carte" width="1016" height="640" aria-label="Carte de membre"></canvas>
+        <p style="display:flex;gap:.5rem;flex-wrap:wrap;justify-content:center;margin-top:1rem"><button class="btn btn-or" data-act="carte-telecharger" data-id="${m.id}">⬇ Télécharger</button><button class="btn btn-ghost" data-act="carte-partager" data-id="${m.id}">Partager</button></p>
+        <p class="aide">Présentez cette carte sur votre téléphone ou imprimez-la. Le QR code contient votre matricule.</p></section>`
+        : `<section class="carte"><p class="vide">Votre compte n'est pas encore relié à votre fiche de membre. Un administrateur peut le faire dans Réglages → Comptes.</p></section>`}`;
   },
 
   reglages() {
-    const c = D.config;
-    return `
-      <h1>Réglages</h1>
-      <section class="carte">
-        <h2>Le mouvement</h2>
-        <form id="form-config">
-          <div class="champs">
-            <div class="large"><label for="c-nom">Nom officiel</label><input id="c-nom" name="nom" value="${esc(c.nom)}"></div>
-            <div><label for="c-court">Sigle</label><input id="c-court" name="nomCourt" value="${esc(c.nomCourt)}"></div>
-            <div><label for="c-fond">Date de fondation</label><input id="c-fond" name="fondation" type="date" value="${esc(c.fondation)}"><p class="aide">Sert au rappel annuel de l'anniversaire du mouvement.</p></div>
-            <div><label for="c-ft">Texte sur la fondation</label><input id="c-ft" name="fondationTexte" value="${esc(c.fondationTexte || "")}"></div>
-            <div><label for="c-ind">Indicatif téléphonique par défaut</label><input id="c-ind" name="indicatif" inputmode="numeric" value="${esc(c.indicatif)}"><p class="aide">225 pour la Côte d'Ivoire. Ajouté aux numéros écrits sans « + ».</p></div>
-            <div><label for="c-jours">Afficher les anniversaires à venir sur</label><select id="c-jours" name="rappelJours">${[3, 7, 14, 30].map((n) => `<option value="${n}" ${Number(c.rappelJours) === n ? "selected" : ""}>${n} jours</option>`).join("")}</select></div>
-            <div class="large"><label for="c-ma">Message d'anniversaire</label><textarea id="c-ma" name="messageAnniv">${esc(c.messageAnniv)}</textarea><p class="aide">Mots remplacés automatiquement : {prenom}, {nom}, {mouvement}.</p></div>
-            <div class="large"><label for="c-mf">Message pour l'anniversaire du mouvement</label><textarea id="c-mf" name="messageFondation">${esc(c.messageFondation)}</textarea><p class="aide">Mots remplacés : {mouvement}, {annees}.</p></div>
-          </div>
-          <p style="margin-top:1rem"><button class="btn btn-or" type="submit">Enregistrer les réglages</button></p>
-        </form>
-      </section>
-      <section class="carte">
-        <h2>Rappels</h2>
-        <p>Deux façons de ne rien oublier :</p>
-        <ol>
-          <li><b>Agenda du téléphone</b> (recommandé) : les rappels sonnent même quand l'application est fermée.</li>
-          <li><b>Notifications de l'application</b> : à chaque ouverture, un rappel des anniversaires et événements du jour.</li>
-        </ol>
-        <p style="display:flex;gap:.5rem;flex-wrap:wrap"><button class="btn btn-or" data-act="export-ics-anniv">📅 Rappels d'anniversaires (agenda)</button><button class="btn btn-ghost" data-act="notifs">🔔 Activer les notifications</button></p>
-      </section>
-      <section class="carte">
-        <h2>Sauvegarde et partage des données</h2>
-        <p>Les données sont enregistrées <b>sur cet appareil uniquement</b>. Faites une sauvegarde régulière ; envoyez le fichier à un autre responsable pour qu'il l'importe sur son téléphone.</p>
-        <p style="display:flex;gap:.5rem;flex-wrap:wrap">
-          <button class="btn" data-act="exporter">⬇ Sauvegarder (fichier)</button>
-          <button class="btn btn-ghost" data-act="importer">⬆ Importer un fichier</button>
-        </p>
-        <p class="aide">L'import accepte les sauvegardes de cette application et l'export « S.D.E. DIGITAL » (membres, événements, annonces).</p>
-        <p class="aide">Liste officielle des membres : ${c.versionListe ? `chargée (mise à jour du ${dateFr(c.versionListe.slice(0, 10))})` : "non chargée"}. <button class="btn btn-sm btn-ghost" data-act="deverrouiller">${c.versionListe ? "Recharger" : "Saisir le code d'accès"}</button></p>
-        <p class="aide">Contenu actuel : ${pluriel(D.membres.length, "membre")}, ${pluriel(D.evenements.length, "événement")}, ${pluriel(D.ressources.length, "ressource")}, ${pluriel(D.annonces.length, "annonce")}.</p>
-        <p style="margin-top:1rem"><button class="btn btn-danger btn-sm" data-act="tout-effacer">Effacer toutes les données de cet appareil</button></p>
-      </section>`;
+    const c = C(); const fin = D.reglages.finances; const msg = D.reglages.messages;
+    const enAttente = D.profils.filter((p) => p.role === "attente");
+    const autres = D.profils.filter((p) => p.role !== "attente");
+    const ligneCompte = (p) => `<li class="ligne"><span class="pastille ${p.role === "attente" ? "rouge" : ""}">${esc((p.nom || p.email || "?")[0].toUpperCase())}</span>
+      <div class="ligne-corps"><p class="ligne-titre">${esc(p.nom || "(sans nom)")}</p><p class="ligne-sous">${esc(p.email)} · <span class="etiquette">${ROLES[p.role] || p.role}</span>${p.membre_id ? ` · fiche : ${esc(nomComplet(membre(p.membre_id)))}` : " · aucune fiche liée"}</p></div>
+      ${peut("admin") ? `<span class="ligne-actions"><button class="btn btn-sm ${p.role === "attente" ? "btn-or" : ""}" data-act="gerer-compte" data-id="${p.id}">${p.role === "attente" ? "Valider" : "Modifier"}</button></span>` : ""}</li>`;
+    const ancien = localStorage.getItem("sde-gestion-v1");
+    return `<h1>Réglages</h1>
+      <section class="carte"><h2>Mon compte</h2>
+        <p>${esc(profil.nom || "")} · ${esc(profil.email)} · <span class="etiquette">${ROLES[role()]}</span></p>
+        <p class="aide">Dernière mise à jour des données : ${derniereSynchro ? new Date(derniereSynchro).toLocaleString("fr-FR") : "jamais"}${horsLigne ? " (hors ligne : affichage de la dernière copie)" : ""}.</p>
+        <p style="display:flex;gap:.5rem;flex-wrap:wrap"><button class="btn btn-ghost" data-act="synchro">↻ Actualiser</button><button class="btn btn-ghost" data-act="mon-nom">Modifier mon nom</button><button class="btn btn-ghost" data-act="changer-mdp">Changer mon mot de passe</button><button class="btn btn-danger" data-act="deconnexion">Se déconnecter</button></p></section>
+      <section class="carte"><h2>Rappels sur ce téléphone</h2>
+        <ol><li><b>Agenda du téléphone</b> (recommandé) : les rappels sonnent même quand l'application est fermée.</li><li><b>Notifications</b> : un rappel des anniversaires et événements du jour à l'ouverture de l'application.</li></ol>
+        <label for="pref-jours">Afficher les anniversaires à venir sur</label><select id="pref-jours" style="max-width:14rem">${[3, 7, 14, 30].map((n) => `<option value="${n}" ${Number(prefs.rappelJours) === n ? "selected" : ""}>${n} jours</option>`).join("")}</select>
+        <p style="display:flex;gap:.5rem;flex-wrap:wrap;margin-top:.8rem"><button class="btn btn-or" data-act="export-ics-anniv">📅 Rappels d'anniversaires (agenda)</button><button class="btn btn-ghost" data-act="notifs">🔔 Activer les notifications</button></p></section>
+      ${peut("voirComptes") ? `<section class="carte"><h2>Comptes</h2>
+        ${enAttente.length ? `<h3>Demandes en attente (${enAttente.length})</h3><ul class="liste">${enAttente.map(ligneCompte).join("")}</ul>` : `<p class="aide">Aucune demande en attente.</p>`}
+        <h3 style="margin-top:1rem">Comptes actifs (${autres.length})</h3><ul class="liste">${autres.map(ligneCompte).join("")}</ul>
+        <p class="aide">Rôles : <b>Administrateur</b> (tout), <b>Responsable</b> (membres, agenda, présences, contenus), <b>Trésorier</b> (finances), <b>Membre</b> (consultation, prières, sa carte).</p></section>` : ""}
+      ${peut("admin") ? `
+      <section class="carte"><h2>Le mouvement</h2><form id="form-mouvement"><div class="champs">
+        <div class="large"><label for="c-nom">Nom officiel</label><input id="c-nom" name="nom" value="${esc(c.nom)}"></div>
+        <div><label for="c-court">Sigle</label><input id="c-court" name="nomCourt" value="${esc(c.nomCourt)}"></div>
+        <div><label for="c-fond">Date retenue pour l'anniversaire</label><input id="c-fond" name="fondation" type="date" value="${esc(c.fondation)}"></div>
+        <div><label for="c-ft">Texte sur la fondation</label><input id="c-ft" name="fondationTexte" value="${esc(c.fondationTexte || "")}"></div>
+        <div><label for="c-ind">Indicatif téléphonique</label><input id="c-ind" name="indicatif" inputmode="numeric" value="${esc(c.indicatif)}"></div>
+        <div class="large"><label for="c-dev">Devise du mouvement</label><input id="c-dev" name="devise" value="${esc(c.devise || "")}"></div>
+        <div class="large"><label for="m-a">Message d'anniversaire</label><textarea id="m-a" name="m_anniv">${esc(msg.anniv)}</textarea><p class="aide">Mots remplacés : {prenom}, {nom}, {mouvement}.</p></div>
+        <div class="large"><label for="m-f">Message pour l'anniversaire du mouvement</label><textarea id="m-f" name="m_fondation">${esc(msg.fondation)}</textarea><p class="aide">Mots remplacés : {mouvement}, {annees}.</p></div>
+        <div class="large"><label for="m-c">Message de relance de cotisation</label><textarea id="m-c" name="m_cotisation">${esc(msg.cotisation)}</textarea><p class="aide">Mots remplacés : {prenom}, {mouvement}, {mois}.</p></div>
+        <div><label for="f-dev">Monnaie</label><input id="f-dev" name="f_devise" value="${esc(fin.devise)}"></div>
+        <div><label for="f-cot">Cotisation mensuelle attendue</label><input id="f-cot" name="f_cotisation" type="number" min="0" step="any" value="${esc(fin.cotisationMensuelle || 0)}"></div>
+        <div class="large"><label for="f-moy">Moyens de paiement (séparés par des virgules)</label><input id="f-moy" name="f_moyens" value="${esc((fin.moyens || []).join(", "))}"></div>
+      </div><p style="margin-top:1rem"><button class="btn btn-or" type="submit">Enregistrer les réglages</button></p></form></section>
+      <section class="carte"><h2>Sauvegarde</h2><p>Les données sont enregistrées en ligne et partagées entre tous les téléphones. Téléchargez une copie complète de temps en temps.</p>
+        <p style="display:flex;gap:.5rem;flex-wrap:wrap"><button class="btn" data-act="exporter">⬇ Télécharger une sauvegarde complète</button>
+        ${ancien ? `<button class="btn btn-ghost" data-act="importer-ancien">⬆ Reprendre les données de l'ancienne version (cet appareil)</button>` : ""}</p></section>` : ""}`;
   }
 };
 
+/* ---------- Petits éléments ---------- */
+const triEvt = (a, b) => (a.date + (a.heure || "")).localeCompare(b.date + (b.heure || ""));
 function ligneAnniv({ m, p }) {
-  const fait = (D.voeux[isoJour(aujourdhui())] || []).includes(m.id) && p.dans === 0;
-  const age = m.annee && Number(m.annee) > 1900 ? ` · ${p.date.getFullYear() - Number(m.annee)} ans` : "";
-  return `<li class="ligne">
-    <span class="date-bloc"><b>${p.date.getDate()}</b><small>${MOIS_COURT[p.date.getMonth()]}</small></span>
+  const fait = (prefs.voeux[isoJour(aujourdhui())] || []).includes(m.id) && p.dans === 0;
+  const age = m.annee ? ` · ${p.date.getFullYear() - Number(m.annee)} ans` : "";
+  return `<li class="ligne"><span class="date-bloc"><b>${p.date.getDate()}</b><small>${MOIS_COURT[p.date.getMonth()]}</small></span>
     <div class="ligne-corps"><p class="ligne-titre">${esc(nomComplet(m))}</p><p class="ligne-sous">${p.dans === 0 ? "<b>Aujourd'hui</b>" : dansTexte(p.dans)}${age}${fait ? ' · <span class="etiquette">vœux envoyés ✓</span>' : ""}</p></div>
     <span class="ligne-actions">
       ${m.telephone ? `<a class="btn btn-sm btn-wa" href="${lienWa(m.telephone, messageAnniv(m))}" target="_blank" rel="noopener" data-act="voeu" data-id="${m.id}">Vœux WhatsApp</a>` : ""}
-      <button class="btn btn-sm btn-ghost" data-act="voir-voeu" data-id="${m.id}">Message</button>
-    </span></li>`;
+      <button class="btn btn-sm btn-ghost" data-act="affiche" data-id="${m.id}">Affiche</button>
+      <button class="btn btn-sm btn-ghost" data-act="voir-voeu" data-id="${m.id}">Message</button></span></li>`;
 }
-
 function ligneEvt(e, complet) {
-  const d = parseISO(e.date);
-  return `<li class="ligne">
-    <span class="date-bloc"><b>${d.getDate()}</b><small>${MOIS_COURT[d.getMonth()]}</small></span>
+  const d = parseISO(e.date); const n = D.presences.filter((p) => p.evenement_id === e.id).length;
+  const passe = e.date <= isoJour(aujourdhui());
+  return `<li class="ligne"><span class="date-bloc"><b>${d.getDate()}</b><small>${MOIS_COURT[d.getMonth()]}</small></span>
     <div class="ligne-corps"><p class="ligne-titre">${esc(e.titre)}</p>
-      <p class="ligne-sous">${[e.type && `<span class="etiquette rouge">${esc(e.type)}</span>`, e.heure && esc(e.heure + (e.fin ? " – " + e.fin : "")), e.lieu && esc(e.lieu)].filter(Boolean).join(" · ")}</p></div>
-    <span class="ligne-actions">
-      <a class="btn btn-sm btn-wa" href="${lienWaLibre(texteEvt(e))}" target="_blank" rel="noopener">WA</a>
-      ${complet ? `<button class="btn btn-sm" data-act="edit-evt" data-id="${e.id}">Modifier</button>` : ""}
-    </span></li>`;
+      <p class="ligne-sous">${[e.type && `<span class="etiquette rouge">${esc(e.type)}</span>`, e.heure && esc(e.heure.slice(0, 5) + (e.fin ? " – " + e.fin.slice(0, 5) : "")), e.lieu && esc(e.lieu), (n || e.visiteurs) && `✓ ${pluriel(n, "présent")}${e.visiteurs ? ` + ${pluriel(e.visiteurs, "visiteur")}` : ""}`].filter(Boolean).join(" · ")}</p></div>
+    <span class="ligne-actions"><a class="btn btn-sm btn-wa" href="${lienWaLibre(texteEvt(e))}" target="_blank" rel="noopener">WA</a>
+      ${complet && peut("agenda") && passe ? `<button class="btn btn-sm btn-or" data-act="pointer" data-id="${e.id}">Pointer</button>` : ""}
+      ${complet && peut("agenda") ? `<button class="btn btn-sm" data-act="edit-evt" data-id="${e.id}">Modifier</button>` : ""}</span></li>`;
 }
-
-const texteEvt = (e) => [`📅 ${e.titre}`, `🗓 ${dateFr(e.date)}${e.heure ? " à " + e.heure : ""}`, e.lieu && `📍 ${e.lieu}`, e.description, `— ${D.config.nom}`].filter(Boolean).join("\n");
-const texteAnnonce = (a) => `📣 ${a.titre}\n\n${a.texte}\n\n— ${D.config.nom}`;
-const texteRes = (r) => [`📚 ${r.titre}`, r.auteur && `Par ${r.auteur}`, r.description, r.lien, `— ${D.config.nom}`].filter(Boolean).join("\n");
-
+function ligneOp(o) {
+  const m = membre(o.membre_id);
+  return `<li class="ligne"><span class="date-bloc"><b>${parseISO(o.date).getDate()}</b><small>${MOIS_COURT[parseISO(o.date).getMonth()]}</small></span>
+    <div class="ligne-corps"><p class="ligne-titre ${o.sens === "entree" ? "vert" : "rouge-t"}">${o.sens === "entree" ? "+" : "−"} ${argent(o.montant)}</p>
+      <p class="ligne-sous">${[`<span class="etiquette ${o.sens === "entree" ? "or" : "rouge"}">${esc(o.categorie)}</span>`, m && esc(nomComplet(m)), o.moyen && esc(o.moyen), o.mois && o.categorie === "Cotisation" && `pour ${moisFr(o.mois)}`, o.libelle && esc(o.libelle)].filter(Boolean).join(" · ")}</p></div>
+    ${peut("finances") ? `<span class="ligne-actions"><button class="btn btn-sm btn-ghost" data-act="edit-op" data-id="${o.id}">Modifier</button></span>` : ""}</li>`;
+}
+function barres(paires, fmt = (n) => n) {
+  if (!paires.length) return `<p class="vide">Pas encore de données.</p>`;
+  const max = Math.max(...paires.map((p) => p[1]), 1);
+  return `<ul class="barres">${paires.map(([l, n]) => `<li><span class="b-lib">${esc(l)}</span><span class="b-val">${esc(fmt(n))}</span><span class="b-fond"><i style="width:${Math.max(3, (n / max) * 100)}%"></i></span></li>`).join("")}</ul>`;
+}
+const texteEvt = (e) => [`📅 ${e.titre}`, `🗓 ${dateFr(e.date)}${e.heure ? " à " + e.heure.slice(0, 5) : ""}`, e.lieu && `📍 ${e.lieu}`, e.description, `— ${C().nom}`].filter(Boolean).join("\n");
+const texteAnnonce = (a) => `📣 ${a.titre}\n\n${a.texte}\n\n— ${C().nom}`;
+const texteRes = (r) => [`📚 ${r.titre}`, r.auteur && `Par ${r.auteur}`, r.description, r.lien, `— ${C().nom}`].filter(Boolean).join("\n");
+const structuresDe = (type) => D.structures.filter((s) => s.type === type).sort((a, b) => (a.ordre || 0) - (b.ordre || 0));
+function membresDe(s) {
+  const mot = norm(s.nom).replace(/\(.*\)/, "").trim().split(" ")[0];
+  return actifs().filter((m) => {
+    const v = norm(s.type === "pole" ? m.pole : m.implantation);
+    return v && (v.includes(mot) || (s.code && v.split(/[^a-z0-9]+/).includes(norm(s.code))));
+  });
+}
 function notifBandeau() {
   if (!("Notification" in window) || Notification.permission !== "default") return "";
   return `<section class="carte" style="margin-top:1rem"><h3>🔔 Être prévenu des anniversaires</h3><p>Activez les notifications pour recevoir un rappel des anniversaires et rendez-vous du jour à l'ouverture de l'application.</p><button class="btn btn-sm" data-act="notifs">Activer</button></section>`;
 }
 
-/* ---------- Formulaires (fenêtre) ---------- */
-const SCHEMAS = {
-  membre: {
-    titre: (x) => (x ? "Modifier le membre" : "Nouveau membre"), coll: "membres",
-    champs: [
-      ["prenoms", "Prénoms", "text", { requis: true }], ["nom", "Nom", "text", { requis: true }],
-      ["anniv", "Date d'anniversaire (jour et mois)", "anniv"], ["annee", "Année de naissance (facultatif)", "number"], ["lieuNaissance", "Lieu de naissance", "text"], ["sexe", "Sexe", "select", { options: ["Homme", "Femme"] }],
-      ["telephone", "Téléphone / WhatsApp", "tel"], ["email", "E-mail", "email"],
-      ["statut", "Statut", "select", { options: STATUTS }], ["fonction", "Fonction", "text"],
-      ["implantation", "Implantation", "select", { options: IMPLANTATIONS }], ["pole", "Pôle", "select", { options: POLES }],
-      ["matricule", "Matricule", "text"], ["adhesion", "Date d'adhésion", "date"],
-      ["eglise", "Église d'origine", "text"], ["quartier", "Ville / quartier", "text"],
-      ["notes", "Notes", "textarea", { large: true }], ["actif", "Membre actif", "case"]
-    ]
-  },
-  evt: {
-    titre: (x) => (x ? "Modifier l'événement" : "Nouvel événement"), coll: "evenements",
-    champs: [
-      ["titre", "Titre", "text", { requis: true, large: true }], ["date", "Date", "date", { requis: true }],
-      ["type", "Type", "select", { options: TYPES_EVT }], ["heure", "Heure de début", "time"], ["fin", "Heure de fin", "time"],
-      ["lieu", "Lieu", "text", { large: true }], ["description", "Description", "textarea", { large: true }]
-    ]
-  },
-  res: {
-    titre: (x) => (x ? "Modifier la ressource" : "Nouvelle ressource"), coll: "ressources",
-    champs: [
-      ["titre", "Titre", "text", { requis: true, large: true }], ["type", "Type", "select", { options: TYPES_RES, requis: true }],
-      ["auteur", "Auteur / orateur", "text"], ["categorie", "Catégorie ou thème", "text"], ["date", "Date", "date"],
-      ["lien", "Lien (Drive, YouTube, site…)", "url", { large: true }], ["description", "Description", "textarea", { large: true }]
-    ]
-  },
-  ann: {
-    titre: (x) => (x ? "Modifier l'annonce" : "Nouvelle annonce"), coll: "annonces",
-    champs: [["titre", "Titre", "text", { requis: true, large: true }], ["date", "Date", "date"], ["texte", "Texte de l'annonce", "textarea", { requis: true, large: true }]]
-  }
-};
+/* ---------- Présences ---------- */
+const evenementsPointes = () => D.evenements.filter((e) => D.presences.some((p) => p.evenement_id === e.id)).sort(triEvt).reverse();
+function assiduite(id) {
+  const evts = evenementsPointes().slice(0, 10);
+  if (!evts.length) return { taux: null, texte: "pas encore de pointage" };
+  const n = evts.filter((e) => D.presences.some((p) => p.evenement_id === e.id && p.membre_id === id)).length;
+  return { taux: n / evts.length, texte: `${n} sur ${evts.length} derniers rassemblements` };
+}
+function absentsARecontacter() {
+  const evts = evenementsPointes().slice(0, 3);
+  if (evts.length < 3) return null;
+  return { n: 3, liste: actifs().filter((m) => !evts.some((e) => D.presences.some((p) => p.evenement_id === e.id && p.membre_id === m.id))).sort(triNom) };
+}
+function pointer(id) {
+  const e = D.evenements.find((x) => x.id === id); if (!e) return;
+  const presents = new Set(D.presences.filter((p) => p.evenement_id === id).map((p) => p.membre_id));
+  $("#fenetre-titre").textContent = `Présences — ${e.titre}`;
+  $("#fenetre-corps").innerHTML = `<p class="aide">${dateFr(e.date)} · cochez les membres présents.</p>
+    <input type="search" id="pt-q" placeholder="Rechercher…" aria-label="Rechercher un membre">
+    <p class="aide"><span id="pt-n">${presents.size}</span> présent(s) · <button type="button" class="lien" id="pt-tous">tout cocher</button> · <button type="button" class="lien" id="pt-aucun">tout décocher</button></p>
+    <ul class="liste pointage">${actifs().sort(triNom).map((m) => `<li><label class="case"><input type="checkbox" name="p" value="${m.id}" ${presents.has(m.id) ? "checked" : ""}> ${esc(nomComplet(m))}</label></li>`).join("")}</ul>
+    <label for="pt-v">Visiteurs (non-membres)</label><input id="pt-v" name="visiteurs" type="number" min="0" value="${e.visiteurs || 0}" style="max-width:8rem">`;
+  $("#fenetre-suppr").hidden = true; $("#fenetre-ok").textContent = "Enregistrer";
+  const maj = () => { $("#pt-n").textContent = document.querySelectorAll(".pointage input:checked").length; };
+  fenetre(async (form) => {
+    const ids = [...form.querySelectorAll(".pointage input:checked")].map((i) => i.value);
+    const del = await sb.from("presences").delete().eq("evenement_id", id); if (del.error) throw del.error;
+    if (ids.length) { const ins = await sb.from("presences").insert(ids.map((m) => ({ evenement_id: id, membre_id: m }))); if (ins.error) throw ins.error; }
+    const up = await sb.from("evenements").update({ visiteurs: Number(form.elements.visiteurs.value) || 0 }).eq("id", id); if (up.error) throw up.error;
+    await recharger(["presences", "evenements"]); rendre(); toast(`Présences enregistrées : ${ids.length}.`);
+  });
+  $("#pt-q").oninput = (ev) => { const q = norm(ev.target.value); document.querySelectorAll(".pointage li").forEach((li) => { li.hidden = q && !norm(li.textContent).includes(q); }); };
+  $(".pointage").onchange = maj;
+  $("#pt-tous").onclick = () => { document.querySelectorAll(".pointage li:not([hidden]) input").forEach((i) => { i.checked = true; }); maj(); };
+  $("#pt-aucun").onclick = () => { document.querySelectorAll(".pointage input").forEach((i) => { i.checked = false; }); maj(); };
+}
 
-let fermerFenetre = null;
+/* ---------- Formulaires (fenêtre) ---------- */
+const optsMembres = () => actifs().sort(triNom).map((m) => [m.id, nomComplet(m)]);
+const SCHEMAS = {
+  membre: () => ({ titre: (x) => (x ? "Modifier le membre" : "Nouveau membre"), table: "membres", champs: [
+    ["prenoms", "Prénoms", "text", { requis: true }], ["nom", "Nom", "text", { requis: true }],
+    ["anniv", "Date d'anniversaire (jour et mois)", "anniv"], ["annee", "Année de naissance", "number", { min: 1900, max: 2100 }], ["lieu_naissance", "Lieu de naissance", "text"], ["sexe", "Sexe", "select", { options: ["Homme", "Femme"] }],
+    ["telephone", "Téléphone / WhatsApp", "tel"], ["email", "E-mail", "email"],
+    ["statut", "Statut", "select", { options: STATUTS }], ["fonction", "Fonction", "text"],
+    ["implantation", "Implantation", "select", { options: structuresDe("implantation").map((s) => s.nom) }], ["pole", "Pôle", "select", { options: [...new Set([...structuresDe("pole").map((s) => s.nom), ...D.membres.map((m) => m.pole).filter(Boolean)])] }],
+    ["matricule", "Matricule", "text"], ["adhesion", "Date d'entrée dans le mouvement", "date"],
+    ["eglise", "Église d'origine", "text"], ["quartier", "Ville / quartier", "text"],
+    ["notes", "Notes", "textarea"], ["actif", "Membre actif", "case"]] }),
+  evt: () => ({ titre: (x) => (x ? "Modifier l'événement" : "Nouvel événement"), table: "evenements", champs: [
+    ["titre", "Titre", "text", { requis: true, large: true }], ["date", "Date", "date", { requis: true }],
+    ["type", "Type", "select", { options: TYPES_EVT }], ["heure", "Heure de début", "time"], ["fin", "Heure de fin", "time"],
+    ["lieu", "Lieu", "text", { large: true }], ["programme_id", "Programme lié", "select", { options: D.programmes.map((p) => [p.id, p.nom]) }],
+    ["description", "Description", "textarea"]] }),
+  res: () => ({ titre: (x) => (x ? "Modifier la ressource" : "Nouvelle ressource"), table: "ressources", champs: [
+    ["titre", "Titre", "text", { requis: true, large: true }], ["type", "Type", "select", { options: TYPES_RES, requis: true }],
+    ["auteur", "Auteur / orateur", "text"], ["categorie", "Catégorie ou thème", "text"], ["date", "Date", "date"],
+    ["lien", "Lien (YouTube, Google Drive, fichier audio ou vidéo, site…)", "url", { large: true }], ["description", "Description", "textarea"]] }),
+  ann: () => ({ titre: (x) => (x ? "Modifier l'annonce" : "Nouvelle annonce"), table: "annonces", champs: [
+    ["titre", "Titre", "text", { requis: true, large: true }], ["date", "Date", "date"], ["epingle", "Épingler sur l'accueil", "case", { defaut: false }], ["texte", "Texte de l'annonce", "textarea", { requis: true }]] }),
+  prog: () => ({ titre: (x) => (x ? "Modifier le programme" : "Nouveau programme"), table: "programmes", champs: [
+    ["nom", "Nom", "text", { requis: true, large: true }], ["description", "Description", "textarea"], ["debut", "Début", "date"], ["fin", "Fin", "date"],
+    ["responsable", "Responsable", "text"], ["actif", "Programme en cours", "case"]] }),
+  struct: () => ({ titre: (x) => (x ? "Modifier" : "Ajouter"), table: "structures", champs: [
+    ["type", "Type", "select", { options: [["pole", "Pôle"], ["implantation", "Implantation"]], requis: true }], ["code", "Code (ex. REV, CI)", "text"],
+    ["nom", "Nom", "text", { requis: true }], ["responsable_id", "Responsable", "select", { options: optsMembres() }], ["ordre", "Ordre d'affichage", "number", { min: 0 }],
+    ["description", "Description", "textarea"]] }),
+  op: () => { const f = D.reglages.finances; return { titre: (x) => (x ? "Modifier l'opération" : "Nouvelle opération"), table: "operations", champs: [
+    ["sens", "Sens", "select", { options: [["entree", "Entrée d'argent"], ["sortie", "Dépense"]], requis: true }], ["categorie", "Catégorie", "select", { options: [...f.entrees, ...f.sorties], requis: true }],
+    ["montant", `Montant (${f.devise})`, "number", { requis: true, min: 0, step: "any" }], ["moyen", "Moyen de paiement", "select", { options: f.moyens }],
+    ["date", "Date", "date", { requis: true }], ["mois", "Mois concerné (cotisation)", "month"],
+    ["membre_id", "Membre", "select", { options: optsMembres() }], ["libelle", "Détail", "text", { large: true }]] }; }
+};
+const NUL_SI_VIDE = ["date", "time", "month", "number", "select", "email", "tel", "url"];
+
 function champHtml([cle, lib, type, o = {}], v) {
-  const id = "f-" + cle; const req = o.requis ? "required" : ""; const val = v ?? "";
-  const cls = o.large || type === "textarea" ? ' class="large"' : "";
-  if (type === "case") return `<div class="large"><label class="case"><input type="checkbox" name="${cle}" ${val !== false ? "checked" : ""}> ${lib}</label></div>`;
+  const id = "x-" + cle; const req = o.requis ? "required" : ""; const val = v ?? "";
+  const cls = o.large || type === "textarea" || type === "case" ? ' class="large"' : "";
+  if (type === "case") return `<div${cls}><label class="case"><input type="checkbox" name="${cle}" ${val === "" ? (o.defaut === false ? "" : "checked") : val ? "checked" : ""}> ${lib}</label></div>`;
   if (type === "textarea") return `<div${cls}><label for="${id}">${lib}</label><textarea id="${id}" name="${cle}" ${req}>${esc(val)}</textarea></div>`;
   if (type === "select") {
-    const opts = [...new Set([...(o.options || []), ...(val ? [val] : [])])];
-    return `<div${cls}><label for="${id}">${lib}</label><select id="${id}" name="${cle}" ${req}><option value="">—</option>${opts.map((x) => `<option ${x === val ? "selected" : ""}>${esc(x)}</option>`).join("")}</select></div>`;
+    const opts = (o.options || []).map((x) => (Array.isArray(x) ? x : [x, x]));
+    if (val && !opts.some((x) => x[0] === val)) opts.push([val, val]);
+    return `<div${cls}><label for="${id}">${lib}</label><select id="${id}" name="${cle}" ${req}><option value="">—</option>${opts.map(([k, l]) => `<option value="${esc(k)}" ${k === val ? "selected" : ""}>${esc(l)}</option>`).join("")}</select></div>`;
   }
   if (type === "anniv") {
     const [m, j] = val ? val.split("-") : ["", ""];
@@ -490,114 +776,322 @@ function champHtml([cle, lib, type, o = {}], v) {
       <select id="${id}-j" name="anniv_j" aria-label="Jour"><option value="">Jour</option>${Array.from({ length: 31 }, (_, i) => `<option ${Number(j) === i + 1 ? "selected" : ""}>${i + 1}</option>`).join("")}</select>
       <select name="anniv_m" aria-label="Mois"><option value="">Mois</option>${MOIS.map((n, i) => `<option value="${i + 1}" ${Number(m) === i + 1 ? "selected" : ""}>${n}</option>`).join("")}</select></div></div>`;
   }
-  return `<div${cls}><label for="${id}">${lib}</label><input id="${id}" name="${cle}" type="${type}" value="${esc(val)}" ${req} ${type === "number" ? 'min="1900" max="2100"' : ""}></div>`;
+  const val2 = type === "time" ? String(val).slice(0, 5) : val;
+  const extra = ["min", "max", "step"].filter((k) => o[k] !== undefined).map((k) => `${k}="${o[k]}"`).join(" ");
+  return `<div${cls}><label for="${id}">${lib}</label><input id="${id}" name="${cle}" type="${type}" value="${esc(val2)}" ${req} ${extra}></div>`;
 }
 
-function ouvrirForm(sorte, id) {
-  const S = SCHEMAS[sorte]; const coll = D[S.coll];
-  const x = id ? coll.find((e) => e.id === id) : null;
-  const init = x || (sorte === "evt" || sorte === "ann" || sorte === "res" ? { date: isoJour(aujourdhui()) } : { actif: true, statut: "Membre" });
+function ouvrirForm(sorte, id, init = {}) {
+  const S = SCHEMAS[sorte](); const x = id ? D[S.table].find((e) => e.id === id) : null;
+  const depart = x || Object.assign(["evt", "ann", "res"].includes(sorte) ? { date: isoJour(aujourdhui()) } : sorte === "membre" ? { statut: "Membre" } : {}, init);
   $("#fenetre-titre").textContent = S.titre(x);
-  $("#fenetre-corps").innerHTML = `<div class="champs">${S.champs.map((c) => champHtml(c, init[c[0]])).join("")}</div>`;
-  $("#fenetre-ok").textContent = "Enregistrer";
-  $("#fenetre-suppr").hidden = !x;
-  fenetre((form) => {
-    const fd = new FormData(form); const obj = x ? { ...x } : { id: uid(), cree: Date.now() };
+  $("#fenetre-corps").innerHTML = `<div class="champs">${S.champs.map((c) => champHtml(c, depart[c[0]])).join("")}</div>`;
+  $("#fenetre-ok").textContent = "Enregistrer"; $("#fenetre-suppr").hidden = !x;
+  fenetre(async (form) => {
+    const fd = new FormData(form); const obj = {};
     for (const [cle, , type] of S.champs) {
       if (type === "case") obj[cle] = form.elements[cle].checked;
-      else if (type === "anniv") {
-        const j = fd.get("anniv_j"), m = fd.get("anniv_m");
-        obj.anniv = j && m ? `${pad(m)}-${pad(j)}` : "";
-      } else obj[cle] = String(fd.get(cle) || "").trim();
+      else if (type === "anniv") { const j = fd.get("anniv_j"), m = fd.get("anniv_m"); obj.anniv = j && m ? `${pad(m)}-${pad(j)}` : null; }
+      else {
+        const v = String(fd.get(cle) || "").trim();
+        obj[cle] = type === "number" ? (v === "" ? null : Number(v)) : v === "" ? (cle === "prenoms" ? "" : null) : v;
+      }
     }
-    if (sorte === "membre" && obj.anniv) {
-      const [m, j] = obj.anniv.split("-").map(Number);
-      if (j > new Date(2024, m, 0).getDate()) { toast(`Le ${j} ${MOIS[m - 1]} n'existe pas.`); return false; }
-    }
-    obj.modifie = Date.now();
-    if (x) coll[coll.indexOf(x)] = obj; else coll.push(obj);
-    sauver(); rendre(); toast("Enregistré."); return true;
-  }, x ? () => {
-    if (!confirm(`Supprimer définitivement « ${x.titre || nomComplet(x)} » ?`)) return false;
-    D[S.coll] = coll.filter((e) => e !== x); sauver(); rendre(); toast("Supprimé."); return true;
+    if (obj.anniv) { const [m, j] = obj.anniv.split("-").map(Number); if (j > new Date(2024, m, 0).getDate()) { toast(`Le ${j} ${MOIS[m - 1]} n'existe pas.`); return false; } }
+    if (sorte === "op" && obj.categorie === "Cotisation" && !obj.mois) obj.mois = String(obj.date).slice(0, 7);
+    if (sorte === "membre") { obj.maj = new Date().toISOString(); obj.maj_par = session.user.id; }
+    await enregistrer(S.table, obj, x && x.id); rendre(); toast("Enregistré.");
+  }, x ? async () => {
+    if (sorte === "membre") { if (!confirm(`Archiver « ${nomComplet(x)} » ? (la fiche est conservée, décochez « Membre actif » pour la même chose)`)) return false; await enregistrer("membres", { actif: false }, x.id); rendre(); toast("Membre archivé."); return; }
+    if (!confirm(`Supprimer définitivement « ${x.titre || x.nom || x.libelle || x.categorie} » ?`)) return false;
+    await supprimer(S.table, x.id); rendre(); toast("Supprimé.");
   } : null);
+  if (sorte === "membre" && x) $("#fenetre-suppr").textContent = "Archiver";
 }
 
 function fenetre(onOk, onSuppr) {
   const dlg = $("#fenetre"), form = $("#fenetre-form");
-  form.onsubmit = (ev) => { ev.preventDefault(); if (!form.reportValidity()) return; if (onOk(form) !== false) dlg.close(); };
-  $("#fenetre-suppr").onclick = () => { if (onSuppr && onSuppr() !== false) dlg.close(); };
+  $("#fenetre-suppr").textContent = "Supprimer";
+  const occupe = async (fn) => {
+    const btns = form.querySelectorAll(".fenetre-actions button"); btns.forEach((b) => { b.disabled = true; });
+    try { const r = await fn(); if (r !== false) dlg.close(); }
+    catch (e) { erreur(e, "Enregistrement"); }
+    finally { btns.forEach((b) => { b.disabled = false; }); }
+  };
+  form.onsubmit = (ev) => { ev.preventDefault(); if (!form.reportValidity()) return; occupe(() => onOk(form)); };
+  $("#fenetre-suppr").onclick = () => { if (onSuppr) occupe(onSuppr); };
   $("#fenetre-annuler").onclick = () => dlg.close();
-  dlg.showModal();
-  const premier = form.querySelector("input:not([type=checkbox]), select, textarea"); if (premier) premier.focus();
+  $("#fenetre-annuler").textContent = "Annuler"; $("#fenetre-annuler").hidden = !onSuppr && $("#fenetre-ok").textContent === "Fermer";
+  if (!dlg.open) dlg.showModal();
+  const premier = form.querySelector("#fenetre-corps input:not([type=checkbox]), #fenetre-corps select, #fenetre-corps textarea"); if (premier) premier.focus();
+}
+function fenetreInfo(titre, html, apres) {
+  $("#fenetre-titre").textContent = titre; $("#fenetre-corps").innerHTML = html;
+  $("#fenetre-suppr").hidden = true; $("#fenetre-ok").textContent = "Fermer";
+  fenetre(() => true, null); if (apres) apres();
 }
 
+/* ---------- Fiche d'un membre ---------- */
+function ficheMembre(id) {
+  const m = membre(id); if (!m) return;
+  const a = assiduite(m.id); const ins = D.inscriptions.filter((i) => i.membre_id === m.id).map((i) => (D.programmes.find((p) => p.id === i.programme_id) || {}).nom).filter(Boolean);
+  const infos = [["Statut", m.statut], ["Fonction", m.fonction], ["Matricule", m.matricule], ["Anniversaire", m.anniv && `${jourMois(m.anniv)}${m.annee ? " " + m.annee : ""}`], ["Lieu de naissance", m.lieu_naissance],
+    ["Sexe", m.sexe], ["Téléphone", m.telephone], ["E-mail", m.email], ["Implantation", m.implantation], ["Pôle", m.pole], ["Entrée dans le mouvement", m.adhesion && dateFr(m.adhesion)],
+    ["Église d'origine", m.eglise], ["Ville / quartier", m.quartier], ["Assiduité", a.texte], ["Programmes", ins.join(", ")], ["Notes", peut("membres") && m.notes]].filter((x) => x[1]);
+  fenetreInfo(nomComplet(m), `
+    <div class="fiche-tete">${urlPhoto(m) ? `<img src="${esc(urlPhoto(m))}" alt="Photo de ${esc(nomComplet(m))}" class="fiche-photo">` : `<span class="pastille fiche-photo">${esc(initiales(m))}</span>`}
+      <div>${m.actif === false ? '<span class="etiquette rouge">Archivé</span>' : ""}<p class="ligne-sous">${esc(m.implantation || "")}</p></div></div>
+    <dl class="fiche">${infos.map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join("")}</dl>
+    <p style="display:flex;gap:.4rem;flex-wrap:wrap;margin-top:1rem">
+      ${m.telephone ? `<a class="btn btn-sm btn-wa" href="${lienWa(m.telephone, "")}" target="_blank" rel="noopener">WhatsApp</a><a class="btn btn-sm btn-ghost" href="tel:${esc(String(m.telephone).replace(/\s/g, ""))}">📞 Appeler</a>` : ""}
+      <button type="button" class="btn btn-sm btn-ghost" data-act="affiche" data-id="${m.id}">🎂 Affiche</button>
+      ${peut("membres") || profil.membre_id === m.id ? `<button type="button" class="btn btn-sm btn-ghost" data-act="carte-membre" data-id="${m.id}">🪪 Carte</button>` : ""}
+      ${peut("membres") ? `<button type="button" class="btn btn-sm btn-ghost" data-act="photo" data-id="${m.id}">📷 Photo</button>
+        <button type="button" class="btn btn-sm btn-ghost" data-act="lien-fiche" data-id="${m.id}">🔗 Lien « Complète ta fiche »</button>
+        <button type="button" class="btn btn-sm" data-act="edit-membre" data-id="${m.id}">Modifier</button>` : ""}
+    </p>`);
+}
+
+async function choisirPhoto(id) {
+  const input = document.createElement("input"); input.type = "file"; input.accept = "image/*";
+  input.onchange = async () => {
+    const f = input.files[0]; if (!f) return;
+    try {
+      toast("Envoi de la photo…");
+      const img = await createImageBitmap(f); const t = 600; const r = Math.min(1, t / Math.max(img.width, img.height));
+      const cv = document.createElement("canvas"); cv.width = Math.round(img.width * r); cv.height = Math.round(img.height * r);
+      cv.getContext("2d").drawImage(img, 0, 0, cv.width, cv.height);
+      const blob = await new Promise((ok) => cv.toBlob(ok, "image/jpeg", 0.85));
+      const chemin = `${id}-${Date.now()}.jpg`;
+      const up = await sb.storage.from("photos").upload(chemin, blob, { contentType: "image/jpeg", upsert: true }); if (up.error) throw up.error;
+      const ancien = (membre(id) || {}).photo;
+      await enregistrer("membres", { photo: chemin }, id);
+      if (ancien) sb.storage.from("photos").remove([ancien]);
+      rendre(); ficheMembre(id); toast("Photo enregistrée.");
+    } catch (e) { erreur(e, "Envoi de la photo"); }
+  };
+  input.click();
+}
+
+async function lienFiche(id) {
+  const m = membre(id); if (!m) return;
+  try {
+    const { data, error } = await sb.from("liens_fiche").insert({ membre_id: id }).select("jeton").single(); if (error) throw error;
+    const url = `${location.origin}${location.pathname}#fiche/${data.jeton}`;
+    const texte = `Bonjour ${prenom(m)} ! Le ${C().nomCourt} met à jour son registre des membres. Merci de vérifier et compléter ta fiche (date et lieu de naissance…) en ouvrant ce lien, valable 30 jours :\n${url}`;
+    fenetreInfo(`Lien pour ${nomComplet(m)}`, `<p>Ce lien personnel permet à ${esc(prenom(m))} de compléter sa fiche sans compte. Il est valable 30 jours.</p>
+      <div class="message-apercu">${esc(texte)}</div>
+      <p style="display:flex;gap:.5rem;flex-wrap:wrap;margin-top:.8rem">${m.telephone ? `<a class="btn btn-wa" href="${lienWa(m.telephone, texte)}" target="_blank" rel="noopener">Envoyer sur WhatsApp</a>` : ""}<button type="button" class="btn btn-ghost" id="lf-copier">Copier</button></p>`,
+    () => { $("#lf-copier").onclick = () => copier(texte); });
+  } catch (e) { erreur(e, "Création du lien"); }
+}
+
+/* ---------- Comptes ---------- */
+function gererCompte(id) {
+  const p = D.profils.find((x) => x.id === id); if (!p) return;
+  const lies = new Set(D.profils.filter((x) => x.membre_id && x.id !== id).map((x) => x.membre_id));
+  const suggestion = p.membre_id || (D.membres.find((m) => m.email && p.email && m.email.toLowerCase() === p.email.toLowerCase()) || {}).id || "";
+  $("#fenetre-titre").textContent = p.role === "attente" ? "Valider la demande" : "Modifier le compte";
+  $("#fenetre-corps").innerHTML = `<p><b>${esc(p.nom || "(sans nom)")}</b><br><span class="aide">${esc(p.email)} · inscrit le ${dateCourte(p.cree)}</span></p>
+    <label for="cp-role">Rôle</label><select id="cp-role" name="role">${Object.entries(ROLES).map(([k, l]) => `<option value="${k}" ${k === (p.role === "attente" ? "membre" : p.role) ? "selected" : ""}>${l}</option>`).join("")}</select>
+    <label for="cp-m">Fiche de membre correspondante</label><select id="cp-m" name="membre"><option value="">— aucune —</option>${actifs().sort(triNom).map((m) => `<option value="${m.id}" ${m.id === suggestion ? "selected" : ""} ${lies.has(m.id) ? "disabled" : ""}>${esc(nomComplet(m))}${lies.has(m.id) ? " (déjà reliée)" : ""}</option>`).join("")}</select>
+    <p class="aide">Vérifiez l'identité de la personne avant de valider. « En attente » retire l'accès.</p>
+    ${p.role !== "attente" && p.id !== session.user.id ? `<p><button type="button" class="btn btn-sm btn-ghost" id="cp-mdp">Donner un mot de passe provisoire</button></p>` : ""}`;
+  $("#fenetre-ok").textContent = p.role === "attente" ? "Valider" : "Enregistrer";
+  $("#fenetre-suppr").hidden = false;
+  fenetre(async (form) => {
+    const { error } = await sb.rpc("valider_compte", { p_id: id, p_role: form.elements.role.value, p_membre: form.elements.membre.value || null }); if (error) throw error;
+    await recharger(["profils"]); rendre(); toast("Compte mis à jour.");
+  }, async () => {
+    if (!confirm(`Supprimer le compte de ${p.nom || p.email} ? La personne ne pourra plus se connecter (sa fiche de membre est conservée).`)) return false;
+    const { error } = await sb.rpc("supprimer_compte", { p_id: id }); if (error) throw error;
+    await recharger(["profils"]); rendre(); toast("Compte supprimé.");
+  });
+  $("#fenetre-suppr").textContent = p.role === "attente" ? "Refuser" : "Supprimer le compte";
+  const bm = $("#cp-mdp");
+  if (bm) bm.onclick = async () => {
+    const mdp = Array.from(crypto.getRandomValues(new Uint8Array(6)), (b) => "ABCDEFGHJKMNPQRSTUVWXYZ23456789"[b % 31]).join("") + "-" + String(1000 + (crypto.getRandomValues(new Uint16Array(1))[0] % 9000));
+    if (!confirm(`Remplacer le mot de passe de ${p.nom || p.email} par un mot de passe provisoire ?`)) return;
+    const { error } = await sb.rpc("mot_de_passe_provisoire", { p_id: id, p_mdp: mdp });
+    if (error) return erreur(error, "Changement");
+    prompt(`Mot de passe provisoire de ${p.nom || p.email} (à lui transmettre en privé ; il pourra le changer dans Réglages) :`, mdp);
+  };
+}
+
+/* ---------- Programmes : inscriptions ---------- */
+function inscrits(pid) {
+  const p = D.programmes.find((x) => x.id === pid); if (!p) return;
+  const ins = D.inscriptions.filter((i) => i.programme_id === pid);
+  const dispo = actifs().filter((m) => !ins.some((i) => i.membre_id === m.id)).sort(triNom);
+  $("#fenetre-titre").textContent = `${p.nom} — inscriptions`;
+  $("#fenetre-corps").innerHTML = `
+    <div style="display:flex;gap:.4rem;align-items:end"><div style="flex:1"><label for="in-m">Inscrire un membre</label><select id="in-m"><option value="">—</option>${dispo.map((m) => `<option value="${m.id}">${esc(nomComplet(m))}</option>`).join("")}</select></div><button type="button" class="btn" id="in-ajout">Inscrire</button></div>
+    <ul class="liste" style="margin-top:.8rem">${ins.map((i) => { const m = membre(i.membre_id); return `<li class="ligne"><div class="ligne-corps"><p class="ligne-titre">${esc(nomComplet(m) || "?")}</p>
+      <div style="display:flex;gap:.4rem;flex-wrap:wrap"><select data-ins="${i.membre_id}" data-k="statut" aria-label="Statut">${["inscrit", "en cours", "terminé", "abandon"].map((s) => `<option ${s === i.statut ? "selected" : ""}>${s}</option>`).join("")}</select>
+      <input type="number" min="0" max="100" data-ins="${i.membre_id}" data-k="progression" value="${i.progression || 0}" style="max-width:6rem" aria-label="Progression en %"> %</div></div>
+      <button type="button" class="btn btn-sm btn-ghost" data-desins="${i.membre_id}">Retirer</button></li>`; }).join("") || `<li class="vide">Aucun inscrit.</li>`}</ul>`;
+  fenetreInfo($("#fenetre-titre").textContent, $("#fenetre-corps").innerHTML, () => {
+    $("#in-ajout").onclick = async () => { const m = $("#in-m").value; if (!m) return; try { const { error } = await sb.from("inscriptions").insert({ programme_id: pid, membre_id: m }); if (error) throw error; await recharger(["inscriptions"]); rendre(); inscrits(pid); } catch (e) { erreur(e, "Inscription"); } };
+    document.querySelectorAll("[data-ins]").forEach((el) => { el.onchange = async () => { try { const v = el.dataset.k === "progression" ? Math.max(0, Math.min(100, Number(el.value) || 0)) : el.value; const { error } = await sb.from("inscriptions").update({ [el.dataset.k]: v }).eq("programme_id", pid).eq("membre_id", el.dataset.ins); if (error) throw error; await recharger(["inscriptions"]); rendre(); toast("Enregistré."); } catch (e) { erreur(e, "Enregistrement"); } }; });
+    document.querySelectorAll("[data-desins]").forEach((el) => { el.onclick = async () => { try { const { error } = await sb.from("inscriptions").delete().eq("programme_id", pid).eq("membre_id", el.dataset.desins); if (error) throw error; await recharger(["inscriptions"]); rendre(); inscrits(pid); } catch (e) { erreur(e, "Retrait"); } }; });
+  });
+}
+
+/* ---------- Bibliothèque : lecteurs ---------- */
+function lecteur(lien) {
+  let u; try { u = new URL(lien); } catch (e) { return null; }
+  const yt = u.hostname.includes("youtu.be") ? u.pathname.slice(1) : u.hostname.includes("youtube.com") ? (u.searchParams.get("v") || (u.pathname.match(/\/(embed|shorts|live)\/([\w-]+)/) || [])[2]) : null;
+  if (yt && /^[\w-]{6,}$/.test(yt)) return `<iframe class="lecteur" src="https://www.youtube-nocookie.com/embed/${yt}" title="Vidéo" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen></iframe>`;
+  const drive = u.hostname === "drive.google.com" && ((u.pathname.match(/\/file\/d\/([\w-]+)/) || [])[1] || u.searchParams.get("id"));
+  if (drive) return `<iframe class="lecteur" src="https://drive.google.com/file/d/${drive}/preview" title="Document" allow="autoplay; fullscreen" allowfullscreen></iframe>`;
+  if (/\.(mp3|m4a|ogg|wav|aac)$/i.test(u.pathname)) return `<audio class="lecteur-audio" controls preload="metadata" src="${esc(lien)}"></audio>`;
+  if (/\.(mp4|webm|mov)$/i.test(u.pathname)) return `<video class="lecteur" controls preload="metadata" src="${esc(lien)}"></video>`;
+  if (/\.(jpe?g|png|webp|gif)$/i.test(u.pathname)) return `<img class="lecteur-img" src="${esc(lien)}" alt="">`;
+  return null;
+}
+function lire(id) {
+  const r = D.ressources.find((x) => x.id === id); if (!r || !r.lien) return;
+  const l = lecteur(r.lien);
+  if (!l) { window.open(r.lien, "_blank", "noopener"); return; }
+  fenetreInfo(r.titre, `${l}${r.description ? `<p>${esc(r.description)}</p>` : ""}<p><a href="${esc(r.lien)}" target="_blank" rel="noopener">Ouvrir dans une nouvelle fenêtre</a></p>`);
+  $("#fenetre").addEventListener("close", () => { $("#fenetre-corps").innerHTML = ""; }, { once: true });
+}
+
+/* ---------- Images : affiche d'anniversaire et carte de membre ---------- */
+let logoImg = null;
+async function chargerLogo() { if (logoImg) return logoImg; logoImg = await createImageBitmap(await (await fetch("logo-sde.png")).blob()); return logoImg; }
+async function chargerPhotoBitmap(m) { const u = urlPhoto(m); if (!u) return null; try { return await createImageBitmap(await (await fetch(u)).blob()); } catch (e) { return null; } }
+async function polices() { try { await Promise.all([document.fonts.load('700 80px "Cormorant Garamond"'), document.fonts.load('600 40px "Cormorant Garamond"')]); } catch (e) { /* police de secours */ } }
+function lignes(ctx, texte, largeur) {
+  const mots = String(texte).split(/\s+/); const out = []; let l = "";
+  for (const w of mots) { const t = l ? l + " " + w : w; if (ctx.measureText(t).width > largeur && l) { out.push(l); l = w; } else l = t; }
+  if (l) out.push(l); return out;
+}
+function rond(ctx, img, x, y, r, m) {
+  ctx.save(); ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.closePath();
+  if (img) { ctx.clip(); const s = Math.max((2 * r) / img.width, (2 * r) / img.height); ctx.drawImage(img, x - (img.width * s) / 2, y - (img.height * s) / 2, img.width * s, img.height * s); }
+  else { ctx.fillStyle = "#6B4FA0"; ctx.fill(); ctx.fillStyle = "#FBF8F1"; ctx.font = `700 ${Math.round(r * 0.8)}px "Cormorant Garamond", Georgia, serif`; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText(initiales(m), x, y + r * 0.05); }
+  ctx.restore(); ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.lineWidth = Math.max(4, r * 0.04); ctx.strokeStyle = "#D4AF37"; ctx.stroke();
+}
+async function dessinerAffiche(m) {
+  await polices(); const [logo, photo] = await Promise.all([chargerLogo(), chargerPhotoBitmap(m)]);
+  const W = 1080, H = 1350; const cv = document.createElement("canvas"); cv.width = W; cv.height = H; const ctx = cv.getContext("2d");
+  const g = ctx.createLinearGradient(0, 0, W, H); g.addColorStop(0, "#14112B"); g.addColorStop(0.6, "#4a3573"); g.addColorStop(1, "#6B4FA0"); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+  const rg = ctx.createRadialGradient(W * 0.85, H * 1.05, 10, W * 0.85, H * 1.05, 700); rg.addColorStop(0, "rgba(139,58,58,.7)"); rg.addColorStop(1, "rgba(139,58,58,0)"); ctx.fillStyle = rg; ctx.fillRect(0, 0, W, H);
+  for (let i = 0; i < 60; i++) { ctx.fillStyle = `rgba(212,175,55,${0.15 + ((i * 37) % 50) / 100})`; ctx.beginPath(); ctx.arc((i * 211) % W, (i * 389) % H, 2 + (i % 4), 0, Math.PI * 2); ctx.fill(); }
+  ctx.strokeStyle = "#D4AF37"; ctx.lineWidth = 3; ctx.strokeRect(30, 30, W - 60, H - 60);
+  const lw = 150; ctx.drawImage(logo, (W - lw) / 2, 60, lw, lw * (logo.height / logo.width));
+  ctx.textAlign = "center"; ctx.textBaseline = "alphabetic"; ctx.fillStyle = "#D4AF37"; ctx.font = '700 104px "Cormorant Garamond", Georgia, serif'; ctx.fillText("Joyeux anniversaire", W / 2, 330);
+  rond(ctx, photo, W / 2, 590, 210, m);
+  ctx.fillStyle = "#FBF8F1"; ctx.font = '700 78px "Cormorant Garamond", Georgia, serif';
+  let y = 900; for (const l of lignes(ctx, nomComplet(m), W - 160).slice(0, 2)) { ctx.fillText(l, W / 2, y); y += 80; }
+  const p = prochaine(m.anniv || ""); ctx.fillStyle = "#D4AF37"; ctx.font = '600 44px "Cormorant Garamond", Georgia, serif';
+  if (p) ctx.fillText(`${p.date.getDate()} ${MOIS[p.date.getMonth()]} ${p.date.getFullYear()}`, W / 2, y + 10);
+  ctx.fillStyle = "#FBF8F1"; ctx.font = 'italic 32px Georgia, serif'; y += 90;
+  for (const l of lignes(ctx, `« ${VERSET_ANNIV[1]} »`, W - 200)) { ctx.fillText(l, W / 2, y); y += 44; }
+  ctx.fillStyle = "#D4AF37"; ctx.font = '600 30px "Cormorant Garamond", Georgia, serif'; ctx.fillText(VERSET_ANNIV[0], W / 2, y + 6);
+  ctx.fillStyle = "rgba(251,248,241,.85)"; ctx.font = '24px Georgia, serif'; ctx.fillText(`${C().nom} · mouvement-sde.org`, W / 2, H - 60);
+  return cv;
+}
+async function dessinerCarte(m, cible) {
+  await polices(); const [logo, photo] = await Promise.all([chargerLogo(), chargerPhotoBitmap(m)]);
+  const W = 1016, H = 640; const cv = cible || document.createElement("canvas"); cv.width = W; cv.height = H; const ctx = cv.getContext("2d");
+  const r = 36; ctx.save(); ctx.beginPath(); ctx.roundRect(0, 0, W, H, r); ctx.clip();
+  const g = ctx.createLinearGradient(0, 0, W, H); g.addColorStop(0, "#14112B"); g.addColorStop(1, "#6B4FA0"); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+  ctx.fillStyle = "#FBF8F1"; ctx.fillRect(0, 150, W, H - 210);
+  ctx.fillStyle = "#D4AF37"; ctx.fillRect(0, 146, W, 6); ctx.fillRect(0, H - 64, W, 4);
+  ctx.drawImage(logo, 36, 22, 104, 104 * (logo.height / logo.width));
+  ctx.textAlign = "left"; ctx.fillStyle = "#D4AF37"; ctx.font = '700 46px "Cormorant Garamond", Georgia, serif'; ctx.fillText("CARTE DE MEMBRE", 160, 80);
+  ctx.fillStyle = "#FBF8F1"; ctx.font = '22px Georgia, serif'; ctx.fillText("Mouvement Prophético-Apostolique Soldats de l'Éternel", 160, 118);
+  ctx.save(); ctx.beginPath(); ctx.roundRect(40, 190, 220, 270, 18); ctx.clip();
+  if (photo) { const s = Math.max(220 / photo.width, 270 / photo.height); ctx.drawImage(photo, 150 - (photo.width * s) / 2, 325 - (photo.height * s) / 2, photo.width * s, photo.height * s); }
+  else { ctx.fillStyle = "#6B4FA0"; ctx.fillRect(40, 190, 220, 270); ctx.fillStyle = "#FBF8F1"; ctx.font = '700 100px "Cormorant Garamond", Georgia, serif'; ctx.textAlign = "center"; ctx.fillText(initiales(m), 150, 360); ctx.textAlign = "left"; }
+  ctx.restore(); ctx.strokeStyle = "#D4AF37"; ctx.lineWidth = 4; ctx.beginPath(); ctx.roundRect(40, 190, 220, 270, 18); ctx.stroke();
+  ctx.fillStyle = "#4a3573"; ctx.font = '700 46px "Cormorant Garamond", Georgia, serif';
+  let y = 232; for (const l of lignes(ctx, nomComplet(m).toUpperCase(), 420).slice(0, 2)) { ctx.fillText(l, 290, y); y += 48; }
+  const info = [["Matricule", m.matricule], ["Statut", [m.statut, m.fonction].filter(Boolean).join(" · ")], ["Implantation", m.implantation], ["Membre depuis", m.adhesion && dateCourte(m.adhesion)]].filter((x) => x[1]);
+  y += 2; for (const [k, v] of info) { ctx.fillStyle = "#6a6478"; ctx.font = '17px Georgia, serif'; ctx.fillText(k.toUpperCase(), 290, y); ctx.fillStyle = "#241f33"; ctx.font = 'bold 23px Georgia, serif'; ctx.fillText(lignes(ctx, v, 420)[0], 290, y + 25); y += 54; }
+  const qr = qrcode(0, "M"); qr.addData(`SDE · ${m.matricule || m.id} · ${nomComplet(m)}`); qr.make();
+  const n = qr.getModuleCount(); const taille = 200; const c = taille / (n + 4); const qx = W - taille - 40, qy = 200;
+  ctx.fillStyle = "#fff"; ctx.fillRect(qx, qy, taille, taille); ctx.fillStyle = "#14112B";
+  for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) if (qr.isDark(i, j)) ctx.fillRect(qx + (j + 2) * c, qy + (i + 2) * c, Math.ceil(c), Math.ceil(c));
+  ctx.fillStyle = "#FBF8F1"; ctx.font = 'italic 19px Georgia, serif'; ctx.textAlign = "center"; ctx.fillText("« Je vais faire entrer en vous un esprit, et vous vivrez. » Ézéchiel 37.5 · mouvement-sde.org", W / 2, H - 24);
+  ctx.restore(); return cv;
+}
+async function exporterImage(cv, nom, partage) {
+  const blob = await new Promise((ok) => cv.toBlob(ok, "image/png"));
+  const fichier = new File([blob], nom, { type: "image/png" });
+  if (partage && navigator.canShare && navigator.canShare({ files: [fichier] })) { try { await navigator.share({ files: [fichier], title: nom }); return; } catch (e) { if (e.name === "AbortError") return; } }
+  telecharger(nom, blob); toast("Image téléchargée.");
+}
+async function voirAffiche(id) {
+  const m = membre(id); if (!m) return;
+  fenetreInfo(`Affiche — ${nomComplet(m)}`, `<p class="vide">Création de l'affiche…</p>`);
+  try {
+    const cv = await dessinerAffiche(m); cv.className = "apercu-affiche";
+    const nom = `Anniversaire-${(m.prenoms || "").split(" ")[0]}-${m.nom}.png`.replace(/\s+/g, "-");
+    $("#fenetre-corps").innerHTML = ""; $("#fenetre-corps").appendChild(cv);
+    $("#fenetre-corps").insertAdjacentHTML("beforeend", `<p style="display:flex;gap:.5rem;flex-wrap:wrap;margin-top:.8rem"><button type="button" class="btn btn-wa" id="af-part">Partager (WhatsApp…)</button><button type="button" class="btn btn-ghost" id="af-dl">⬇ Télécharger</button></p><p class="aide">Sur téléphone, « Partager » ouvre WhatsApp avec l'image. Sinon, téléchargez-la puis envoyez-la.</p>`);
+    $("#af-part").onclick = () => exporterImage(cv, nom, true); $("#af-dl").onclick = () => exporterImage(cv, nom, false);
+  } catch (e) { erreur(e, "Création de l'affiche"); }
+}
+async function voirCarte(id) {
+  const m = membre(id); if (!m) return;
+  fenetreInfo(`Carte — ${nomComplet(m)}`, `<canvas id="cv-fen" class="apercu-carte"></canvas><p style="display:flex;gap:.5rem;flex-wrap:wrap;margin-top:.8rem"><button type="button" class="btn btn-or" id="ca-dl">⬇ Télécharger</button><button type="button" class="btn btn-ghost" id="ca-part">Partager</button></p>`);
+  const cv = await dessinerCarte(m, $("#cv-fen")); const nom = `Carte-SDE-${m.matricule || m.nom}.png`.replace(/\s+/g, "-");
+  $("#ca-dl").onclick = () => exporterImage(cv, nom, false); $("#ca-part").onclick = () => exporterImage(cv, nom, true);
+}
+
+/* ---------- Vœux ---------- */
 function voirVoeu(id) {
-  const m = D.membres.find((x) => x.id === id); if (!m) return;
-  $("#fenetre-titre").textContent = `Vœux pour ${nomComplet(m)}`;
-  $("#fenetre-corps").innerHTML = `<label for="voeu-txt">Message (modifiable)</label><textarea id="voeu-txt" style="min-height:9rem">${esc(messageAnniv(m))}</textarea>
-    <p style="display:flex;gap:.5rem;flex-wrap:wrap;margin-top:.8rem">${m.telephone ? `<button type="button" class="btn btn-wa" id="voeu-wa">Envoyer sur WhatsApp</button>` : `<span class="aide">Pas de numéro enregistré pour ce membre.</span>`}
-    <button type="button" class="btn btn-ghost" id="voeu-part">Partager / copier</button></p>`;
-  $("#fenetre-suppr").hidden = true; $("#fenetre-ok").textContent = "Fermer";
-  fenetre(() => true, null);
-  const txt = () => $("#voeu-txt").value;
-  const wa = $("#voeu-wa"); if (wa) wa.onclick = () => { marquerVoeu(id); window.open(lienWa(m.telephone, txt()), "_blank", "noopener"); };
-  $("#voeu-part").onclick = () => { marquerVoeu(id); partager("Joyeux anniversaire", txt()); };
+  const m = membre(id); if (!m) return;
+  fenetreInfo(`Vœux pour ${nomComplet(m)}`, `<label for="voeu-txt">Message (modifiable)</label><textarea id="voeu-txt" style="min-height:9rem">${esc(messageAnniv(m))}</textarea>
+    <p style="display:flex;gap:.5rem;flex-wrap:wrap;margin-top:.8rem">${m.telephone ? `<button type="button" class="btn btn-wa" id="voeu-wa">Envoyer sur WhatsApp</button>` : `<span class="aide">Pas de numéro enregistré.</span>`}<button type="button" class="btn btn-ghost" id="voeu-part">Partager / copier</button></p>`, () => {
+    const txt = () => $("#voeu-txt").value;
+    const wa = $("#voeu-wa"); if (wa) wa.onclick = () => { marquerVoeu(id); window.open(lienWa(m.telephone, txt()), "_blank", "noopener"); };
+    $("#voeu-part").onclick = () => { marquerVoeu(id); partager("Joyeux anniversaire", txt()); };
+  });
 }
 function marquerVoeu(id) {
-  const k = isoJour(aujourdhui());
-  // Ne garder que les 60 derniers jours de suivi
-  Object.keys(D.voeux).sort().slice(0, -60).forEach((j) => delete D.voeux[j]);
-  D.voeux[k] = [...new Set([...(D.voeux[k] || []), id])]; sauver();
+  const k = isoJour(aujourdhui()); Object.keys(prefs.voeux).sort().slice(0, -60).forEach((j) => delete prefs.voeux[j]);
+  prefs.voeux[k] = [...new Set([...(prefs.voeux[k] || []), id])]; sauverPrefs();
 }
 
 /* ---------- Agenda (.ics) ---------- */
-function icsEchap(s) { return String(s || "").replace(/\\/g, "\\\\").replace(/;/g, "\\;").replace(/,/g, "\\,").replace(/\r?\n/g, "\\n"); }
+const icsEchap = (s) => String(s || "").replace(/\\/g, "\\\\").replace(/;/g, "\\;").replace(/,/g, "\\,").replace(/\r?\n/g, "\\n");
 function icsPlie(l) { const out = []; while (l.length > 74) { out.push(l.slice(0, 74)); l = " " + l.slice(74); } out.push(l); return out.join("\r\n"); }
 function ics(evts) {
   const stamp = new Date().toISOString().replace(/[-:]/g, "").replace(/\.\d+/, "");
-  const lignes = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//SDE//SDE Gestion//FR", "CALSCALE:GREGORIAN", "METHOD:PUBLISH", "X-WR-CALNAME:" + icsEchap(D.config.nomCourt)];
+  const l = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//SDE//SDE Gestion//FR", "CALSCALE:GREGORIAN", "METHOD:PUBLISH", "X-WR-CALNAME:" + icsEchap(C().nomCourt)];
   for (const e of evts) {
-    lignes.push("BEGIN:VEVENT", "UID:" + e.uid, "DTSTAMP:" + stamp, ...e.lignes, "SUMMARY:" + icsEchap(e.titre));
-    if (e.description) lignes.push("DESCRIPTION:" + icsEchap(e.description));
-    if (e.lieu) lignes.push("LOCATION:" + icsEchap(e.lieu));
-    lignes.push("BEGIN:VALARM", "ACTION:DISPLAY", "DESCRIPTION:" + icsEchap(e.titre), "TRIGGER:" + e.alarme, "END:VALARM", "END:VEVENT");
+    l.push("BEGIN:VEVENT", "UID:" + e.uid, "DTSTAMP:" + stamp, ...e.lignes, "SUMMARY:" + icsEchap(e.titre));
+    if (e.description) l.push("DESCRIPTION:" + icsEchap(e.description));
+    if (e.lieu) l.push("LOCATION:" + icsEchap(e.lieu));
+    l.push("BEGIN:VALARM", "ACTION:DISPLAY", "DESCRIPTION:" + icsEchap(e.titre), "TRIGGER:" + e.alarme, "END:VALARM", "END:VEVENT");
   }
-  lignes.push("END:VCALENDAR");
-  return lignes.map(icsPlie).join("\r\n") + "\r\n";
+  l.push("END:VCALENDAR"); return l.map(icsPlie).join("\r\n") + "\r\n";
 }
-function jourIcs(d) { return `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}`; }
+const jourIcs = (d) => `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}`;
 function exporterIcsAnniv() {
   const evts = [];
-  for (const m of D.membres.filter((x) => x.actif !== false && x.anniv)) {
-    const p = prochaine(m.anniv); if (!p) continue;
-    const fin = new Date(p.date); fin.setDate(fin.getDate() + 1);
-    const feb29 = m.anniv === "02-29";
-    evts.push({
-      uid: `anniv-${m.id}@sde-gestion`, titre: `🎂 Anniversaire de ${nomComplet(m)}`,
-      description: (m.telephone ? `Téléphone : ${m.telephone}\n` : "") + `Message suggéré :\n${messageAnniv(m)}`,
-      lignes: [`DTSTART;VALUE=DATE:${jourIcs(p.date)}`, `DTEND;VALUE=DATE:${jourIcs(fin)}`, feb29 ? "RRULE:FREQ=YEARLY;BYMONTH=2;BYMONTHDAY=-1" : "RRULE:FREQ=YEARLY", "TRANSP:TRANSPARENT"],
-      alarme: "PT8H"
-    });
+  for (const m of actifs().filter((x) => x.anniv)) {
+    const p = prochaine(m.anniv); if (!p) continue; const fin = new Date(p.date); fin.setDate(fin.getDate() + 1);
+    evts.push({ uid: `anniv-${m.id}@sde-gestion`, titre: `🎂 Anniversaire de ${nomComplet(m)}`, description: (m.telephone ? `Téléphone : ${m.telephone}\n` : "") + `Message suggéré :\n${messageAnniv(m)}`,
+      lignes: [`DTSTART;VALUE=DATE:${jourIcs(p.date)}`, `DTEND;VALUE=DATE:${jourIcs(fin)}`, m.anniv === "02-29" ? "RRULE:FREQ=YEARLY;BYMONTH=2;BYMONTHDAY=-1" : "RRULE:FREQ=YEARLY", "TRANSP:TRANSPARENT"], alarme: "PT8H" });
   }
   const f = fondationInfo();
   if (f) {
-    const fin = new Date(f.p.date); fin.setDate(fin.getDate() + 1);
-    evts.push({ uid: "fondation@sde-gestion", titre: `🔥 Anniversaire du mouvement ${D.config.nomCourt}`, description: `${fondTxt()}.\n${messageFondation()}`,
-      lignes: [`DTSTART;VALUE=DATE:${jourIcs(f.p.date)}`, `DTEND;VALUE=DATE:${jourIcs(fin)}`, "RRULE:FREQ=YEARLY", "TRANSP:TRANSPARENT"], alarme: "-P6DT16H" });
-    // Second rappel le jour même
-    evts.push({ uid: "fondation-jour@sde-gestion", titre: `🔥 ${D.config.nomCourt} : ${f.annees} ans aujourd'hui`, description: messageFondation(),
-      lignes: [`DTSTART;VALUE=DATE:${jourIcs(f.p.date)}`, `DTEND;VALUE=DATE:${jourIcs(fin)}`, "RRULE:FREQ=YEARLY", "TRANSP:TRANSPARENT"], alarme: "PT8H" });
+    const fin = new Date(f.p.date); fin.setDate(fin.getDate() + 1); const l = [`DTSTART;VALUE=DATE:${jourIcs(f.p.date)}`, `DTEND;VALUE=DATE:${jourIcs(fin)}`, "RRULE:FREQ=YEARLY", "TRANSP:TRANSPARENT"];
+    evts.push({ uid: "fondation@sde-gestion", titre: `🔥 Anniversaire du mouvement ${C().nomCourt}`, description: `${fondTxt()}.\n${messageFondation()}`, lignes: l, alarme: "-P6DT16H" });
+    evts.push({ uid: "fondation-jour@sde-gestion", titre: `🔥 ${C().nomCourt} : anniversaire du mouvement aujourd'hui`, description: messageFondation(), lignes: l, alarme: "PT8H" });
   }
   if (!evts.length) { toast("Aucune date d'anniversaire à exporter."); return; }
-  telecharger("SDE-anniversaires.ics", ics(evts), "text/calendar");
-  toast("Fichier créé : ouvrez-le pour l'ajouter à votre agenda.");
+  telecharger("SDE-anniversaires.ics", ics(evts), "text/calendar"); toast("Fichier créé : ouvrez-le pour l'ajouter à votre agenda.");
 }
 function exporterIcsEvt() {
   const iso = isoJour(aujourdhui());
   const evts = D.evenements.filter((e) => e.date >= iso).map((e) => {
-    const d = parseISO(e.date);
-    let lignes;
+    const d = parseISO(e.date); let lignes;
     if (e.heure) {
       const [h, mi] = e.heure.split(":"); const deb = `${jourIcs(d)}T${h}${mi}00`;
       const [hf, mf] = (e.fin || "").split(":"); const fin = e.fin ? `${jourIcs(d)}T${hf}${mf}00` : `${jourIcs(d)}T${pad(Math.min(23, Number(h) + 2))}${mi}00`;
@@ -606,232 +1100,246 @@ function exporterIcsEvt() {
     return { uid: `evt-${e.id}@sde-gestion`, titre: e.titre, description: e.description, lieu: e.lieu, lignes, alarme: e.heure ? "-PT2H" : "-PT16H" };
   });
   if (!evts.length) { toast("Aucun événement à venir."); return; }
-  telecharger("SDE-agenda.ics", ics(evts), "text/calendar");
-  toast("Fichier créé : ouvrez-le pour l'ajouter à votre agenda.");
+  telecharger("SDE-agenda.ics", ics(evts), "text/calendar"); toast("Fichier créé : ouvrez-le pour l'ajouter à votre agenda.");
 }
 
-/* ---------- Import / export ---------- */
-function exporter() {
-  const d = { ...D, exporteLe: new Date().toISOString() };
-  telecharger(`SDE-sauvegarde-${isoJour(new Date())}.json`, JSON.stringify(d, null, 2), "application/json");
-  toast("Sauvegarde téléchargée.");
-}
+/* ---------- Exports ---------- */
 function csvCell(v) { let s = String(v ?? ""); if (/^[=+\-@\t\r]/.test(s)) s = "'" + s; return /[";\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; }
+function csv(nom, cols, lignes) { telecharger(nom, "\ufeff" + [cols.map((c) => c[1]).join(";"), ...lignes.map((x) => cols.map(([k]) => csvCell(typeof k === "function" ? k(x) : x[k])).join(";"))].join("\r\n"), "text/csv"); }
 function exporterCsv() {
-  const cols = [["matricule", "Matricule"], ["nom", "Nom"], ["prenoms", "Prénoms"], ["anniv", "Anniversaire"], ["telephone", "Téléphone"], ["email", "E-mail"], ["statut", "Statut"], ["fonction", "Fonction"], ["implantation", "Implantation"], ["pole", "Pôle"], ["eglise", "Église"]];
-  const lignes = [cols.map((c) => c[1]).join(";"), ...D.membres.filter((m) => m.actif !== false).map((m) => cols.map(([k]) => csvCell(k === "anniv" ? jourMois(m.anniv) : m[k])).join(";"))];
-  telecharger(`SDE-membres-${isoJour(new Date())}.csv`, "\ufeff" + lignes.join("\r\n"), "text/csv");
+  csv(`SDE-membres-${isoJour(new Date())}.csv`, [["matricule", "Matricule"], ["nom", "Nom"], ["prenoms", "Prénoms"], [(m) => jourMois(m.anniv), "Anniversaire"], ["annee", "Année"], ["lieu_naissance", "Lieu de naissance"], ["sexe", "Sexe"], ["telephone", "Téléphone"], ["email", "E-mail"], ["statut", "Statut"], ["fonction", "Fonction"], ["implantation", "Implantation"], ["pole", "Pôle"], ["adhesion", "Entrée"], ["eglise", "Église"], ["quartier", "Quartier"]], actifs().sort(triNom));
 }
-
-function importer(texte) {
-  let d;
-  try { d = JSON.parse(texte); } catch (e) { toast("Ce fichier n'est pas une sauvegarde valide."); return; }
-  if (d && d.application === "SDE Gestion") {
-    if (!confirm(`Remplacer les données de cet appareil par la sauvegarde ?\n(${(d.membres || []).length} membres, ${(d.evenements || []).length} événements, ${(d.ressources || []).length} ressources)`)) return;
-    const base = DEFAUT();
-    D = { ...base, ...d, config: { ...base.config, ...(d.config || {}) } }; delete D.exporteLe;
-    sauver(); rendre(); toast("Sauvegarde importée."); return;
-  }
-  if (d && d.docs && typeof d.docs === "object") return importerSdeDigital(d.docs);
-  toast("Format de fichier non reconnu.");
+function exporterOps() {
+  const a = filtres.finances.mois.slice(0, 4);
+  csv(`SDE-finances-${a}.csv`, [["date", "Date"], [(o) => (o.sens === "entree" ? "Entrée" : "Dépense"), "Sens"], ["categorie", "Catégorie"], ["montant", "Montant"], ["moyen", "Moyen"], ["mois", "Mois concerné"], [(o) => nomComplet(membre(o.membre_id)), "Membre"], ["libelle", "Détail"]],
+    D.operations.filter((o) => String(o.date).startsWith(a)).sort((x, y) => String(x.date).localeCompare(y.date)));
 }
-
-/** Import de l'export de l'application « S.D.E. DIGITAL » : ajoute ce qui n'existe pas encore. */
-function importerSdeDigital(docs) {
-  const par = (col) => Object.entries(docs).filter(([k]) => k.split("/")[0] === col).map(([k, v]) => ({ _id: k.split("/").slice(1).join("/"), ...v }));
-  const garn = Object.fromEntries(par("garnisons").map((g) => [g._id, g]));
-  const implDe = (m) => {
-    const g = garn[m.garnisonId]; const pays = (g && (g.pays || "")) || m.implantation || "";
-    if (/ivoire/i.test(pays) || g && g.type === "Siège") return "Côte d'Ivoire (siège)";
-    if (/unis|usa/i.test(pays)) return "USA";
-    return IMPLANTATIONS.find((i) => i.toLowerCase() === pays.toLowerCase()) || pays;
-  };
-  const cles = new Set(D.membres.map((m) => m.matricule || nomComplet(m).toLowerCase()));
-  let nm = 0, ne = 0, na = 0;
-  for (const m of par("membres")) {
-    const k = m.matricule || nomComplet(m).toLowerCase(); if (cles.has(k)) continue; cles.add(k);
-    D.membres.push({
-      id: uid(), cree: Date.now(), prenoms: m.prenoms || "", nom: m.nom || "", anniv: /^\d{2}-\d{2}$/.test(m.anniv || "") ? m.anniv : "",
-      annee: m.annee ? String(m.annee) : "", telephone: m.telephone || "", email: m.email || "", statut: m.statut || "", fonction: m.fonction || "",
-      implantation: implDe(m), pole: m.pole || "", matricule: m.matricule || "", adhesion: m.adhesion || "", eglise: m.eglise || "",
-      quartier: m.quartier || "", lieuNaissance: m.lieuNaissance || "", notes: [m.notes, m.telephone2 && `Autre numéro : ${m.telephone2}`].filter(Boolean).join("\n"), actif: m.actif !== false
-    }); nm++;
-  }
-  const evtCles = new Set(D.evenements.map((e) => e.titre + e.date));
-  for (const e of par("evenements")) {
-    if (!e.date || evtCles.has(e.titre + e.date)) continue; evtCles.add(e.titre + e.date);
-    D.evenements.push({ id: uid(), cree: Date.now(), titre: e.titre || "Événement", date: e.date, heure: e.heure || "", fin: e.fin || "", lieu: e.lieu || "", type: e.type || "", description: e.description || "" }); ne++;
-  }
-  const annCles = new Set(D.annonces.map((a) => a.titre));
-  for (const a of par("annonces")) {
-    if (annCles.has(a.titre)) continue;
-    D.annonces.push({ id: uid(), cree: Date.now(), titre: a.titre || "Annonce", texte: a.texte || "", date: a.creeLe ? isoJour(new Date(a.creeLe)) : isoJour(new Date()) }); na++;
-  }
-  const cfg = (par("config").find((c) => c._id === "general")) || {};
-  if (cfg.nomOfficiel && D.config.nom === DEFAUT().config.nom) D.config.nom = cfg.nomOfficiel;
-  sauver(); rendre();
-  toast(`Import terminé : ${pluriel(nm, "membre ajouté", "membres ajoutés")}, ${pluriel(ne, "événement")}, ${pluriel(na, "annonce")}.`);
+function exporter() {
+  const d = { application: "SDE Gestion", exporteLe: new Date().toISOString(), ...D }; delete d.profils;
+  telecharger(`SDE-sauvegarde-${isoJour(new Date())}.json`, JSON.stringify(d, null, 2), "application/json"); toast("Sauvegarde téléchargée. Gardez-la en lieu sûr : elle contient des données personnelles.");
+}
+async function importerAncien() {
+  let d; try { d = JSON.parse(localStorage.getItem("sde-gestion-v1") || "{}"); } catch (e) { d = {}; }
+  const cle = (x) => norm(x.titre) + (x.date || "");
+  const ev = (d.evenements || []).filter((e) => e.date && !D.evenements.some((x) => cle(x) === cle(e)));
+  const rs = (d.ressources || []).filter((r) => !D.ressources.some((x) => norm(x.titre) === norm(r.titre)));
+  const an = (d.annonces || []).filter((a) => !D.annonces.some((x) => norm(x.titre) === norm(a.titre)));
+  if (!ev.length && !rs.length && !an.length) { toast("Rien de nouveau à reprendre de l'ancienne version."); return; }
+  if (!confirm(`Ajouter en ligne : ${pluriel(ev.length, "événement")}, ${pluriel(rs.length, "ressource")}, ${pluriel(an.length, "annonce")} de l'ancienne version ?`)) return;
+  const h = (v) => (v ? String(v).slice(0, 5) : null);
+  try {
+    if (ev.length) { const r = await sb.from("evenements").insert(ev.map((e) => ({ titre: e.titre || "Événement", date: e.date, heure: h(e.heure), fin: h(e.fin), lieu: e.lieu || null, type: e.type || null, description: e.description || null }))); if (r.error) throw r.error; }
+    if (rs.length) { const r = await sb.from("ressources").insert(rs.map((x) => ({ titre: x.titre || "Ressource", type: x.type || "Lien", auteur: x.auteur || null, categorie: x.categorie || null, lien: x.lien || null, description: x.description || null, date: x.date || null }))); if (r.error) throw r.error; }
+    if (an.length) { const r = await sb.from("annonces").insert(an.map((a) => ({ titre: a.titre || "Annonce", texte: a.texte || "", date: a.date || isoJour(new Date()) }))); if (r.error) throw r.error; }
+    await recharger(["evenements", "ressources", "annonces"]); rendre(); toast("Données de l'ancienne version reprises.");
+  } catch (e) { erreur(e, "Reprise"); }
 }
 
 /* ---------- Notifications ---------- */
 async function activerNotifs() {
   if (!("Notification" in window)) { toast("Ce navigateur ne gère pas les notifications. Utilisez plutôt l'export vers l'agenda."); return; }
   const r = await Notification.requestPermission();
-  if (r === "granted") { D.config.notifDernier = ""; sauver(); verifierRappels(true); toast("Notifications activées."); }
+  if (r === "granted") { prefs.notifDernier = ""; sauverPrefs(); verifierRappels(true); toast("Notifications activées."); }
   else toast("Notifications refusées. Utilisez l'export vers l'agenda.");
   rendre();
 }
 async function verifierRappels(force) {
-  if (!("Notification" in window) || Notification.permission !== "granted") return;
-  const k = isoJour(aujourdhui());
-  if (!force && D.config.notifDernier === k) return;
-  const msgs = [];
-  const auj = anniversairesAVenir(0).map((x) => nomComplet(x.m));
+  if (!("Notification" in window) || Notification.permission !== "granted" || !D.membres.length) return;
+  const k = isoJour(aujourdhui()); if (!force && prefs.notifDernier === k) return;
+  const msgs = []; const auj = anniversairesAVenir(0).map((x) => nomComplet(x.m));
   if (auj.length) msgs.push(`🎂 Anniversaire : ${auj.join(", ")}`);
   const f = fondationInfo();
   if (f && f.p.dans === 0) msgs.push(`🔥 Le mouvement fête ses ${f.annees} ans aujourd'hui !`);
   else if (f && f.p.dans <= 7) msgs.push(`🔥 Anniversaire du mouvement ${dansTexte(f.p.dans)} (${f.annees} ans)`);
-  const evts = D.evenements.filter((e) => e.date === k).map((e) => e.titre + (e.heure ? ` à ${e.heure}` : ""));
+  const evts = D.evenements.filter((e) => e.date === k).map((e) => e.titre + (e.heure ? ` à ${e.heure.slice(0, 5)}` : ""));
   if (evts.length) msgs.push(`📅 Aujourd'hui : ${evts.join(", ")}`);
   if (!msgs.length) { if (force) msgs.push("Rien de prévu aujourd'hui. Vous serez prévenu des prochains anniversaires."); else return; }
-  D.config.notifDernier = k; sauver();
+  prefs.notifDernier = k; sauverPrefs();
   const opts = { body: msgs.join("\n"), icon: "icone-192.png", badge: "icone-192.png", tag: "sde-" + k };
-  try {
-    const reg = navigator.serviceWorker && await navigator.serviceWorker.getRegistration();
-    if (reg) reg.showNotification(`${D.config.nomCourt} — rappels du jour`, opts); else new Notification(`${D.config.nomCourt} — rappels du jour`, opts);
-  } catch (e) { /* notification non affichable */ }
+  try { const reg = navigator.serviceWorker && await navigator.serviceWorker.getRegistration(); if (reg) reg.showNotification(`${C().nomCourt} — rappels du jour`, opts); else new Notification(`${C().nomCourt} — rappels du jour`, opts); } catch (e) { /* non affichable */ }
 }
 
-/* ---------- Liste officielle des membres (chiffrée, code d'accès) ---------- */
-const b64u8 = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
-async function dechiffrer(pack, code) {
-  const enc = new TextEncoder();
-  const base = await crypto.subtle.importKey("raw", enc.encode(code.trim().toUpperCase()), "PBKDF2", false, ["deriveKey"]);
-  const cle = await crypto.subtle.deriveKey({ name: "PBKDF2", salt: b64u8(pack.sel), iterations: pack.iter, hash: "SHA-256" }, base, { name: "AES-GCM", length: 256 }, false, ["decrypt"]);
-  const clair = await crypto.subtle.decrypt({ name: "AES-GCM", iv: b64u8(pack.iv) }, cle, b64u8(pack.donnees));
-  return JSON.parse(new TextDecoder().decode(clair));
+/* ---------- Authentification ---------- */
+async function chargerProfil() {
+  const { data, error } = await sb.from("profils").select("*").eq("id", session.user.id).maybeSingle();
+  if (error) throw error; profil = data;
 }
-async function lirePack() {
-  try { const r = await fetch("membres.enc.json", { cache: "no-cache" }); if (!r.ok) return null; return await r.json(); }
-  catch (e) { return null; }
+async function demarrerSession(s) {
+  session = s; profil = null;
+  if (!session) { D = vide(); rendre(); return; }
+  const enCache = lireCache();
+  try { await chargerProfil(); localStorage.setItem("sde-profil-" + session.user.id, JSON.stringify(profil)); }
+  catch (e) { horsLigne = true; try { profil = JSON.parse(localStorage.getItem("sde-profil-" + session.user.id) || "null"); } catch (x) { profil = null; } }
+  if (!profil) { rendre(); return; }
+  if (role() === "attente") { rendre(); return; }
+  construireOnglets(); rendre();
+  if (!horsLigne || !enCache) await synchroniser(enCache); else rendre();
+  verifierRappels();
 }
-/** Ajoute les nouveaux membres officiels et met à jour ceux qui n'ont pas été modifiés sur cet appareil. */
-function fusionnerOfficiels(liste) {
-  let ajout = 0, maj = 0;
-  const parId = new Map(D.membres.map((m) => [m.id, m]));
-  const matricules = new Set(D.membres.filter((m) => !m.officiel && m.matricule).map((m) => m.matricule));
-  for (const o of liste) {
-    const loc = parId.get(o.id);
-    if (loc) {
-      if (!loc.modifie || loc.modifie <= (loc.recu || 0)) { Object.assign(loc, o, { recu: Date.now() }); delete loc.modifie; maj++; }
-    } else if (!o.matricule || !matricules.has(o.matricule)) { D.membres.push({ ...o, recu: Date.now() }); ajout++; }
-  }
-  // Membres officiels retirés du registre : archivés (jamais supprimés), sauf s'ils ont été modifiés sur cet appareil.
-  const ids = new Set(liste.map((o) => o.id));
-  let archives = 0;
-  for (const m of D.membres) {
-    if (m.officiel && !ids.has(m.id) && m.actif !== false && (!m.modifie || m.modifie <= (m.recu || 0))) { m.actif = false; archives++; }
-  }
-  return { ajout, maj, archives };
-}
-async function chargerListeOfficielle(forcer) {
-  const pack = await lirePack();
-  if (!pack) { if (forcer) toast("Liste officielle introuvable : une connexion Internet est nécessaire."); return; }
-  if (!forcer && pack.version === D.config.versionListe) return;
-  if (D.config.codeListe) {
-    try { return appliquerListe(await dechiffrer(pack, D.config.codeListe), pack); }
-    catch (e) { D.config.codeListe = ""; sauver(); }
-  }
-  if (!forcer && D.config.listeIgnoree) return;
-  demanderCode(pack);
-}
-function appliquerListe(charge, pack) {
-  const r = fusionnerOfficiels(charge.membres || []);
-  D.config.versionListe = pack.version; D.config.listeIgnoree = false; sauver(); rendre();
-  toast(`Liste des membres chargée : ${pluriel(r.ajout, "membre ajouté", "membres ajoutés")}${r.maj ? `, ${r.maj} à jour` : ""}${r.archives ? `, ${r.archives} archivé${r.archives > 1 ? "s" : ""}` : ""}.`);
-}
-function demanderCode(pack) {
-  const dlg = $("#fenetre"), form = $("#fenetre-form");
-  if (dlg.open) return;
-  $("#fenetre-titre").textContent = "Liste des membres";
-  $("#fenetre-corps").innerHTML = `<p>La liste officielle des membres du ${esc(D.config.nomCourt)} est protégée. Saisissez le <b>code d'accès</b> transmis par la direction du mouvement.</p>
-    <label for="code-acces">Code d'accès</label><input id="code-acces" type="password" autocomplete="off" autocapitalize="characters" required>
-    <p class="aide" id="code-err" role="alert"></p>`;
-  $("#fenetre-suppr").hidden = true; $("#fenetre-ok").textContent = "Déverrouiller"; $("#fenetre-annuler").textContent = "Plus tard";
-  form.onsubmit = async (ev) => {
-    ev.preventDefault();
-    const code = $("#code-acces").value; $("#code-err").textContent = "Vérification…";
-    try { const charge = await dechiffrer(pack, code); D.config.codeListe = code.trim(); dlg.close(); appliquerListe(charge, pack); }
-    catch (e) { $("#code-err").textContent = "Code incorrect. Vérifiez auprès de la direction du mouvement."; }
-  };
-  $("#fenetre-annuler").onclick = () => { D.config.listeIgnoree = true; sauver(); dlg.close(); };
-  dlg.addEventListener("close", () => { $("#fenetre-annuler").textContent = "Annuler"; }, { once: true });
-  dlg.showModal(); $("#code-acces").focus();
+async function soumettreAuth(form) {
+  const msg = $("#auth-msg"); const f = form.elements; msg.textContent = "Veuillez patienter…";
+  const bouton = form.querySelector("button[type=submit]"); bouton.disabled = true;
+  try {
+    if (modeAuth === "connexion") {
+      const { error } = await sb.auth.signInWithPassword({ email: f.email.value.trim(), password: f.mdp.value });
+      if (error) throw error; msg.textContent = "";
+    } else if (modeAuth === "inscription") {
+      const email = f.email.value.trim(), nom = f.nom.value.trim();
+      const { data: etat, error } = await sb.rpc("demander_compte", { p_email: email, p_mdp: f.mdp.value, p_nom: nom });
+      if (error) throw error;
+      if (etat === "confirmer_par_email") {
+        const r = await sb.auth.signUp({ email, password: f.mdp.value, options: { data: { nom }, emailRedirectTo: location.origin + location.pathname } });
+        if (r.error) throw r.error;
+        if (r.data.session) return;
+        modeAuth = "connexion"; rendre();
+        $("#auth-msg").innerHTML = "<b>Compte créé.</b> Ouvrez le lien de confirmation reçu par e-mail (pensez aux courriers indésirables). Revenez ensuite ici et connectez-vous : si la page ouverte par le lien affiche une erreur, ce n'est pas grave, l'adresse est bien confirmée.";
+        return;
+      }
+      modeAuth = "connexion"; rendre();
+      $("#auth-msg").innerHTML = "<b>Demande envoyée.</b> Un responsable du mouvement doit maintenant valider votre compte. Vous pourrez ensuite vous connecter ici avec votre adresse et votre mot de passe.";
+    } else if (modeAuth === "oubli") {
+      const { error } = await sb.auth.resetPasswordForEmail(f.email.value.trim(), { redirectTo: location.origin + location.pathname });
+      if (error) throw error; msg.textContent = "Si un compte existe pour cette adresse, un lien de réinitialisation vient d'être envoyé. Rien reçu ? Un administrateur peut vous donner un mot de passe provisoire.";
+    } else if (modeAuth === "nouveau") {
+      const { error } = await sb.auth.updateUser({ password: f.mdp.value }); if (error) throw error;
+      modeAuth = "connexion"; toast("Mot de passe enregistré."); await demarrerSession((await sb.auth.getSession()).data.session);
+    }
+  } catch (e) {
+    const t = String(e.message || e);
+    msg.textContent = /Invalid login/i.test(t) ? "Adresse e-mail ou mot de passe incorrect."
+      : /not confirmed/i.test(t) ? "Votre compte n'est pas encore validé par un responsable du mouvement. Réessayez plus tard."
+      : /invalide/i.test(t) ? "Adresse e-mail invalide."
+      : /trop court/i.test(t) ? "Mot de passe trop court : 8 caractères minimum."
+      : /trop de demandes/i.test(t) ? "Trop de demandes en ce moment. Réessayez dans une heure."
+      : /already registered|compte existant/i.test(t) ? "Un compte existe déjà avec cette adresse. Connectez-vous ou utilisez « Mot de passe oublié »."
+      : /rate limit|too many/i.test(t) ? "Trop de tentatives. Réessayez dans quelques minutes."
+      : /password/i.test(t) && /characters|weak|short/i.test(t) ? "Mot de passe trop faible : 8 caractères minimum."
+      : /fetch|network/i.test(t) ? "Pas de connexion Internet." : t;
+  } finally { if (document.body.contains(bouton)) bouton.disabled = false; }
 }
 
 /* ---------- Événements de l'interface ---------- */
-document.addEventListener("click", (ev) => {
-  const onglet = ev.target.closest(".onglets button"); if (onglet) return aller(onglet.dataset.vue);
+document.addEventListener("click", async (ev) => {
+  const onglet = ev.target.closest("#onglets button"); if (onglet) return aller(onglet.dataset.vue);
   const el = ev.target.closest("[data-act]"); if (!el) return;
+  if (el.tagName === "LI" && ev.target.closest("a, button") && !ev.target.closest("a, button").dataset.act) return;
   const id = el.dataset.id;
-  const actions = {
-    aller: () => aller(el.dataset.v),
+  const A = {
+    aller: () => { if ($("#fenetre").open) $("#fenetre").close(); aller(el.dataset.v); },
+    "auth-mode": () => { modeAuth = el.dataset.v; rendre(); },
+    deconnexion: async () => { if (cacheCle()) localStorage.removeItem(cacheCle()); await sb.auth.signOut(); },
+    "actualiser-profil": async () => { try { await chargerProfil(); if (role() !== "attente") demarrerSession(session); else toast("Votre compte n'est pas encore validé."); } catch (e) { erreur(e, "Vérification"); } },
+    synchro: async () => { await synchroniser(); if (!horsLigne) toast("Données à jour."); },
+    "fiche-membre": () => ficheMembre(id),
     "ajout-membre": () => ouvrirForm("membre"), "edit-membre": () => ouvrirForm("membre", id),
-    "ajout-evt": () => ouvrirForm("evt"), "edit-evt": () => ouvrirForm("evt", id),
+    "ajout-evt": () => ouvrirForm("evt"), "edit-evt": () => ouvrirForm("evt", id), pointer: () => pointer(id),
     "ajout-res": () => ouvrirForm("res"), "edit-res": () => ouvrirForm("res", id),
     "ajout-ann": () => ouvrirForm("ann"), "edit-ann": () => ouvrirForm("ann", id),
-    voeu: () => { marquerVoeu(id); setTimeout(rendre, 300); },
-    "voir-voeu": () => voirVoeu(id),
-    "partager-fondation": () => partager("Anniversaire du mouvement", messageFondation()),
-    "partager-res": () => { const r = D.ressources.find((x) => x.id === id); if (r) partager(r.titre, texteRes(r)); },
-    "wa-res": () => { const r = D.ressources.find((x) => x.id === id); if (r) window.open(lienWaLibre(texteRes(r)), "_blank", "noopener"); },
+    "ajout-prog": () => ouvrirForm("prog"), "edit-prog": () => ouvrirForm("prog", id), inscrits: () => inscrits(id),
+    "ajout-struct": () => ouvrirForm("struct", null, { type: el.dataset.v }), "edit-struct": () => ouvrirForm("struct", id),
+    "voir-struct": () => { const s = D.structures.find((x) => x.id === id); const l = membresDe(s).sort(triNom); fenetreInfo(s.nom, l.length ? `<ul class="liste">${l.map((m) => `<li class="ligne cliquable" data-act="fiche-membre" data-id="${m.id}">${pastille(m)}<div class="ligne-corps"><p class="ligne-titre">${esc(nomComplet(m))}</p><p class="ligne-sous">${esc(m.fonction || m.statut || "")}</p></div></li>`).join("")}</ul>` : `<p class="vide">Aucun membre rattaché pour l'instant. Renseignez le pôle ou l'implantation dans les fiches.</p>`); },
+    "ajout-op": () => ouvrirForm("op", null, { sens: el.dataset.v, date: isoJour(aujourdhui()), mois: filtres.finances.mois }), "edit-op": () => ouvrirForm("op", id),
+    "ajout-cotis": () => ouvrirForm("op", null, { sens: "entree", categorie: "Cotisation", membre_id: id, date: isoJour(aujourdhui()), mois: filtres.finances.mois, montant: D.reglages.finances.cotisationMensuelle || "" }),
+    "export-ops": exporterOps,
+    voeu: () => { marquerVoeu(id); setTimeout(rendre, 300); }, "voir-voeu": () => voirVoeu(id),
+    affiche: () => voirAffiche(id), "carte-membre": () => voirCarte(id), photo: () => choisirPhoto(id), "lien-fiche": () => lienFiche(id),
+    "carte-telecharger": async () => exporterImage($("#canvas-carte"), `Carte-SDE-${(membre(id) || {}).matricule || "membre"}.png`, false),
+    "carte-partager": async () => exporterImage($("#canvas-carte"), `Carte-SDE-${(membre(id) || {}).matricule || "membre"}.png`, true),
+    "partager-verset": () => { const [r, v] = versetDuJour(); partager("Verset du jour", `📖 « ${v} »\n— ${r} (LSG)\n\n${C().nom}`); },
     "partager-ann": () => { const a = D.annonces.find((x) => x.id === id); if (a) partager(a.titre, texteAnnonce(a)); },
+    "wa-res": () => { const r = D.ressources.find((x) => x.id === id); if (r) window.open(lienWaLibre(texteRes(r)), "_blank", "noopener"); },
+    "wa-prog": () => { const p = D.programmes.find((x) => x.id === id); if (p) window.open(lienWaLibre([`🎓 ${p.nom}`, p.description, p.debut && `Début : ${dateFr(p.debut)}`, `— ${C().nom}`].filter(Boolean).join("\n")), "_blank", "noopener"); },
+    lire: () => lire(id),
     "voir-passes": () => { filtres.agenda.passes = true; rendre(); },
-    "export-ics-anniv": exporterIcsAnniv, "export-ics-evt": exporterIcsEvt, "export-csv": exporterCsv,
-    exporter, importer: () => $("#fichier-import").click(), notifs: activerNotifs, deverrouiller: () => chargerListeOfficielle(true),
-    "tout-effacer": () => {
-      if (!confirm("Effacer toutes les données de cet appareil ? Faites d'abord une sauvegarde.")) return;
-      if (prompt('Tapez EFFACER pour confirmer') !== "EFFACER") return;
-      D = DEFAUT(); sauver(); rendre(); toast("Données effacées.");
-    }
+    "je-prie": async () => {
+      const moi = D.priants.some((x) => x.priere_id === id && x.compte === session.user.id);
+      try { const r = moi ? await sb.from("priants").delete().eq("priere_id", id).eq("compte", session.user.id) : await sb.from("priants").insert({ priere_id: id }); if (r.error) throw r.error; await recharger(["priants"]); rendre(); if (!moi) toast("Merci ! Que Dieu exauce. 🙏"); } catch (e) { erreur(e, "Enregistrement"); }
+    },
+    exaucee: async () => { const t = prompt("Gloire à Dieu ! Voulez-vous ajouter un témoignage ? (facultatif)"); if (t === null) return; try { const { error } = await sb.from("prieres").update({ exaucee: true, temoignage: t.trim() || null }).eq("id", id); if (error) throw error; await recharger(["prieres"]); rendre(); } catch (e) { erreur(e, "Enregistrement"); } },
+    "suppr-priere": async () => { if (!confirm("Supprimer ce sujet de prière ?")) return; try { await supprimer("prieres", id); rendre(); } catch (e) { erreur(e, "Suppression"); } },
+    "gerer-compte": () => gererCompte(id),
+    "mon-nom": async () => { const n = prompt("Votre prénom et nom :", profil.nom || ""); if (n === null) return; try { const { error } = await sb.from("profils").update({ nom: n.trim() }).eq("id", profil.id); if (error) throw error; await chargerProfil(); rendre(); toast("Enregistré."); } catch (e) { erreur(e, "Enregistrement"); } },
+    "changer-mdp": async () => { const n = prompt("Nouveau mot de passe (8 caractères minimum) :"); if (!n) return; if (n.length < 8) { toast("8 caractères minimum."); return; } const { error } = await sb.auth.updateUser({ password: n }); if (error) erreur(error, "Changement"); else toast("Mot de passe changé."); },
+    "export-ics-anniv": exporterIcsAnniv, "export-ics-evt": exporterIcsEvt, "export-csv": exporterCsv, exporter, "importer-ancien": importerAncien, notifs: activerNotifs
   };
-  if (actions[el.dataset.act]) { if (el.tagName === "BUTTON") ev.preventDefault(); actions[el.dataset.act](); }
+  if (A[el.dataset.act]) { if (el.tagName === "BUTTON" || el.tagName === "LI") ev.preventDefault(); A[el.dataset.act](); }
 });
-
 document.addEventListener("input", (ev) => {
   const t = ev.target;
   const maj = (obj, k, v) => { obj[k] = v; const pos = t.selectionStart; rendre(); const n = document.getElementById(t.id); if (n) { n.focus(); if (pos != null && n.setSelectionRange) n.setSelectionRange(pos, pos); } };
   if (t.id === "f-q") maj(filtres.membres, "q", t.value);
-  if (t.id === "r-q") maj(filtres.ressources, "q", t.value);
+  if (t.id === "r-q") maj(filtres.biblio, "q", t.value);
 });
 document.addEventListener("change", (ev) => {
   const t = ev.target;
   if (t.id === "f-statut") { filtres.membres.statut = t.value; rendre(); }
   if (t.id === "f-impl") { filtres.membres.implantation = t.value; rendre(); }
   if (t.id === "f-archives") { filtres.membres.archives = t.checked; rendre(); }
-  if (t.id === "r-type") { filtres.ressources.type = t.value; rendre(); }
-  if (t.id === "fichier-import" && t.files[0]) { const r = new FileReader(); r.onload = () => importer(r.result); r.readAsText(t.files[0]); t.value = ""; }
+  if (t.id === "r-type") { filtres.biblio.type = t.value; rendre(); }
+  if (t.id === "fin-mois" && t.value) { filtres.finances.mois = t.value; rendre(); }
+  if (t.id === "pref-jours") { prefs.rappelJours = Number(t.value); sauverPrefs(); toast("Enregistré."); }
+  if (t.id === "x-sens") {
+    const f = D.reglages.finances; const sel = $("#x-categorie"); const liste = t.value === "sortie" ? f.sorties : f.entrees;
+    sel.innerHTML = `<option value="">—</option>` + liste.map((c) => `<option>${esc(c)}</option>`).join("");
+  }
 });
-document.addEventListener("submit", (ev) => {
-  if (ev.target.id !== "form-config") return;
-  ev.preventDefault();
-  const fd = new FormData(ev.target);
-  for (const [k, v] of fd.entries()) D.config[k] = k === "rappelJours" ? Number(v) : String(v).trim();
-  D.config.indicatif = (D.config.indicatif || "").replace(/\D/g, "");
-  sauver(); rendre(); toast("Réglages enregistrés.");
+document.addEventListener("submit", async (ev) => {
+  const f = ev.target;
+  if (f.id === "form-auth") { ev.preventDefault(); return soumettreAuth(f); }
+  if (f.id === "form-fiche") {
+    ev.preventDefault(); const e = f.elements; const msg = $("#fiche-msg");
+    const anniv = e.j.value && e.m.value ? `${pad(e.m.value)}-${pad(e.j.value)}` : "";
+    if ((e.j.value && !e.m.value) || (!e.j.value && e.m.value)) { msg.textContent = "Indiquez le jour et le mois."; return; }
+    if (anniv) { const [m, j] = anniv.split("-").map(Number); if (j > new Date(2024, m, 0).getDate()) { msg.textContent = `Le ${j} ${MOIS[m - 1]} n'existe pas.`; return; } }
+    msg.textContent = "Envoi…";
+    const { data, error } = await sb.rpc("completer_fiche", { p_jeton: ficheEtat.jeton, p: { anniv, annee: e.annee.value, lieu_naissance: e.lieu_naissance.value.trim(), sexe: e.sexe.value, email: e.email.value.trim(), quartier: e.quartier.value.trim() } });
+    if (error || !data) { msg.textContent = error ? "Envoi impossible : vérifiez votre connexion et réessayez." : "Ce lien n'est plus valable."; return; }
+    ficheEtat.etat = "merci"; rendre(); return;
+  }
+  if (f.id === "form-priere") {
+    ev.preventDefault(); const sujet = f.elements.sujet.value.trim(); if (!sujet) return;
+    try {
+      const { error } = await sb.from("prieres").insert({ sujet, nom_affiche: f.elements.anonyme.checked ? null : (profil.nom || nomComplet(membre(profil.membre_id)) || "Un membre") }); if (error) throw error;
+      await recharger(["prieres"]); rendre(); toast("Votre sujet a été déposé. La famille prie avec vous. 🙏");
+    } catch (e) { erreur(e, "Dépôt"); }
+  }
+  if (f.id === "form-mouvement") {
+    ev.preventDefault(); const fd = Object.fromEntries(new FormData(f).entries());
+    const mouvement = { ...C(), nom: fd.nom.trim(), nomCourt: fd.nomCourt.trim(), fondation: fd.fondation, fondationTexte: fd.fondationTexte.trim(), indicatif: fd.indicatif.replace(/\D/g, ""), devise: fd.devise.trim() };
+    const messages = { anniv: fd.m_anniv, fondation: fd.m_fondation, cotisation: fd.m_cotisation };
+    const finances = { ...D.reglages.finances, devise: fd.f_devise.trim(), cotisationMensuelle: Number(fd.f_cotisation) || 0, moyens: fd.f_moyens.split(",").map((s) => s.trim()).filter(Boolean) };
+    try {
+      const { error } = await sb.from("reglages").upsert([{ cle: "mouvement", valeur: mouvement }, { cle: "messages", valeur: messages }, { cle: "finances", valeur: finances }]); if (error) throw error;
+      await recharger(["reglages"]); rendre(); toast("Réglages enregistrés.");
+    } catch (e) { erreur(e, "Enregistrement"); }
+  }
 });
 
-/* ---------- Installation (PWA) ---------- */
+/* ---------- Démarrage ---------- */
 let invite = null;
 window.addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); invite = e; $("#btn-installer").hidden = false; });
 $("#btn-installer").addEventListener("click", async () => { if (!invite) return; invite.prompt(); await invite.userChoice; invite = null; $("#btn-installer").hidden = true; });
 if ("serviceWorker" in navigator && location.protocol !== "file:") navigator.serviceWorker.register("sw.js").catch(() => {});
 
-window.addEventListener("hashchange", () => { const v = location.hash.slice(1); if (VUES[v] && v !== vue) aller(v); });
-window.addEventListener("storage", (e) => { if (e.key === CLE) { D = charger(); rendre(); } });
-document.addEventListener("visibilitychange", () => { if (!document.hidden) { rendre(); verifierRappels(); } });
+window.addEventListener("hashchange", () => {
+  const h = location.hash;
+  if (h.startsWith("#fiche/")) return chargerFichePublique();
+  const v = h.slice(1); if (VUES[v] && v !== vue) aller(v);
+});
+document.addEventListener("visibilitychange", () => { if (!document.hidden && session && profil && role() !== "attente" && Date.now() - derniereSynchro > 60000) synchroniser(true); });
+window.addEventListener("online", () => { if (session && profil && role() !== "attente") synchroniser(true); });
 
 const depart = location.hash.slice(1);
-aller(VUES[depart] ? depart : "accueil");
-verifierRappels();
-chargerListeOfficielle();
+if (VUES[depart]) vue = depart;
+if (location.hash.startsWith("#fiche/")) chargerFichePublique();
+sb.auth.onAuthStateChange((evt, s) => {
+  if (evt === "PASSWORD_RECOVERY") { session = s; modeAuth = "nouveau"; profil = null; history.replaceState(null, "", location.pathname); $("#contenu").innerHTML = PAGES.connexion(); return; }
+  if (evt === "INITIAL_SESSION" || evt === "SIGNED_IN" || evt === "SIGNED_OUT") {
+    if (modeAuth === "nouveau" && evt !== "SIGNED_OUT") return;
+    if (evt === "SIGNED_IN" && session && s && session.user.id === s.user.id && profil) { session = s; return; }
+    if (/access_token|error_description/.test(location.hash)) history.replaceState(null, "", location.pathname + "#" + vue);
+    setTimeout(() => demarrerSession(s), 0);
+  }
+  if (evt === "TOKEN_REFRESHED") session = s;
+});
+rendre();
