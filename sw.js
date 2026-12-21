@@ -1,6 +1,6 @@
-/* Service worker : l'application s'ouvre même hors connexion (les données viennent de la copie enregistrée). */
-const CACHE = "sde-gestion-v7";
-const FICHIERS = ["./", "index.html", "styles.css?v=7", "app.js?v=7", "lib/supabase.js", "lib/qrcode.js", "manifest.webmanifest", "logo-sde.png", "icone-192.png", "icone-512.png"];
+/* Service worker : seuls les fichiers publics de l’interface sont disponibles hors connexion. */
+const CACHE = "sde-gestion-v8";
+const FICHIERS = ["./", "index.html", "installer.html", "styles.css?v=8", "app.js?v=8", "lib/supabase.js", "lib/qrcode.js", "manifest.webmanifest", "logo-sde.png", "icone-192.png", "icone-512.png"];
 
 self.addEventListener("install", (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FICHIERS)).then(() => self.skipWaiting()));
@@ -11,10 +11,15 @@ self.addEventListener("activate", (e) => {
 // Réseau d'abord (pour recevoir les mises à jour), cache en secours. Les appels à la base ne passent pas par le cache.
 self.addEventListener("fetch", (e) => {
   const req = e.request;
-  if (req.method !== "GET" || new URL(req.url).origin !== location.origin) return;
+  const url = new URL(req.url);
+  if (req.method !== "GET" || url.origin !== location.origin) return;
+  const publics = FICHIERS.some(f => new URL(f, self.registration.scope).href === url.href);
+  const pagePublique = req.mode === "navigate" && ["./", "index.html", "installer.html"]
+    .some(f => new URL(f, self.registration.scope).pathname === url.pathname);
+  if (!publics && !pagePublique) return;
   e.respondWith(
-    fetch(req).then((r) => { if (r.ok && r.type !== "opaque") { const copie = r.clone(); e.waitUntil(caches.open(CACHE).then((c) => c.put(req, copie)).catch(() => {})); } return r; })
-      .catch(() => caches.open(CACHE).then((c) => c.match(req, { ignoreSearch: req.mode === "navigate" }).then((r) => r || (req.mode === "navigate" ? c.match("index.html") : Response.error()))))
+    fetch(req).then((r) => { if (publics && r.ok && r.type !== "opaque") { const copie = r.clone(); e.waitUntil(caches.open(CACHE).then((c) => c.put(req, copie)).catch(() => {})); } return r; })
+      .catch(() => caches.open(CACHE).then((c) => c.match(req, { ignoreSearch: req.mode === "navigate" }).then((r) => r || (pagePublique ? c.match(url.pathname.endsWith("installer.html") ? "installer.html" : "index.html") : Response.error()))))
   );
 });
 self.addEventListener("notificationclick", (e) => {
