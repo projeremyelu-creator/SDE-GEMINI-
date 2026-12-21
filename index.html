@@ -26,6 +26,8 @@
   <div class="entete-droite"><span id="etat"></span><button class="btn-icone" id="btn-installer" hidden aria-label="Installer l'application">⤓ Installer</button></div>
 </header>
 
+<a class="skip-link" href="#contenu">Aller au contenu</a>
+<div id="navigation-mobile" class="navigation-mobile" hidden><label for="nav-rubrique">Rubrique</label><select id="nav-rubrique" aria-label="Choisir une rubrique"></select></div>
 <nav class="onglets" id="onglets" aria-label="Rubriques" hidden></nav>
 
 <main id="contenu" tabindex="-1"></main>
@@ -35,7 +37,7 @@
   <p>Mouvement Prophético-Apostolique Soldats de l'Éternel · <a href="https://mouvement-sde.org" target="_blank" rel="noopener">mouvement-sde.org</a></p>
 </footer>
 
-<dialog id="fenetre">
+<dialog id="fenetre" aria-labelledby="fenetre-titre">
   <form method="dialog" id="fenetre-form">
     <h2 id="fenetre-titre"></h2>
     <div id="fenetre-corps"></div>
