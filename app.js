@@ -67,7 +67,8 @@ const vide = () => ({ membres: [], evenements: [], presences: [], ressources: []
 let session = null, profil = null, D = vide(), horsLigne = false, derniereSynchro = 0;
 const photos = new Map(); // chemin -> URL signée
 const PREFS_CLE = "sde-prefs";
-const prefs = Object.assign({ rappelJours: 7, notifDernier: "", voeux: {} }, JSON.parse(localStorage.getItem(PREFS_CLE) || "{}"));
+function lirePrefs() { try { return JSON.parse(localStorage.getItem(PREFS_CLE) || "{}") || {}; } catch { return {}; } }
+const prefs = Object.assign({ rappelJours: 7, notifDernier: "", voeux: {} }, lirePrefs());
 const sauverPrefs = () => localStorage.setItem(PREFS_CLE, JSON.stringify(prefs));
 const C = () => D.reglages.mouvement;
 
@@ -233,15 +234,20 @@ const ONGLETS = [
   ["annonces", "📣", "Annonces"], ["organisation", "🏛", "Organisation"], ["carte", "🪪", "Ma carte"], ["reglages", "⚙", "Réglages"]
 ];
 let vue = "accueil";
-const filtres = { membres: { q: "", statut: "", implantation: "", archives: false }, biblio: { q: "", type: "" }, agenda: { passes: false }, finances: { mois: isoMois(new Date()) } };
+const filtres = { membres: { q: "", statut: "", implantation: "", completude: "", archives: false }, biblio: { q: "", type: "" }, agenda: { passes: false }, finances: { mois: isoMois(new Date()) } };
 
 function construireOnglets() {
-  $("#onglets").innerHTML = ONGLETS.map(([v, i, l]) => `<button data-vue="${v}" class="${v === vue ? "actif" : ""}"><span aria-hidden="true">${i}</span>${l}</button>`).join("");
+  $("#nav-rubrique").innerHTML = ONGLETS.map(([v, , l]) => `<option value="${v}" ${v === vue ? "selected" : ""}>${l}</option>`).join("");
+  $("#onglets").innerHTML = ONGLETS.map(([v, i, l]) => `<button data-vue="${v}" class="${v === vue ? "actif" : ""}" ${v === vue ? 'aria-current="page"' : ""}><span aria-hidden="true">${i}</span>${l}</button>`).join("");
 }
 function aller(v) {
   if (!VUES[v]) v = "accueil";
   vue = v;
-  document.querySelectorAll("#onglets button").forEach((b) => b.classList.toggle("actif", b.dataset.vue === v));
+  document.querySelectorAll("#onglets button").forEach((b) => {
+    const actif = b.dataset.vue === v; b.classList.toggle("actif", actif);
+    if (actif) b.setAttribute("aria-current", "page"); else b.removeAttribute("aria-current");
+  });
+  const nav = $("#nav-rubrique"); if (nav) nav.value = v;
   if (location.hash !== "#" + v) history.replaceState(null, "", "#" + v);
   rendre(); $("#contenu").focus({ preventScroll: true }); window.scrollTo(0, 0);
 }
@@ -249,14 +255,30 @@ function rendre() {
   $("#nom-court").textContent = C().nomCourt || "SDE";
   const connecte = session && profil && role() !== "attente";
   $("#onglets").hidden = !connecte;
+  $("#navigation-mobile").hidden = !connecte;
+  if (connecte) $("#nav-rubrique").value = vue;
+  document.body.classList.toggle("connecte", !!connecte);
   $("#etat").innerHTML = connecte ? `${horsLigne ? '<span class="hors-ligne">Hors ligne</span>' : ""}<button class="btn-icone" data-act="aller" data-v="reglages" title="Mon compte">${esc(profil.nom || profil.email || "Compte")}</button>` : "";
   if (location.hash.startsWith("#fiche/")) { $("#contenu").innerHTML = PAGES.fiche(); return; }
   if (!session) { $("#contenu").innerHTML = PAGES.connexion(); return; }
   if (!profil) { $("#contenu").innerHTML = `<p class="vide">Chargement…</p>`; return; }
   if (role() === "attente") { $("#contenu").innerHTML = PAGES.attente(); return; }
-  if (!derniereSynchro && !D.membres.length) { $("#contenu").innerHTML = `<p class="vide">Chargement des données…</p>`; return; }
+  if (!derniereSynchro && !D.membres.length) {
+    $("#contenu").innerHTML = horsLigne ? `<section class="carte auth"><h1>Données indisponibles</h1><p>La dernière synchronisation n’a pas abouti. Vérifiez la connexion.</p><button class="btn" data-act="synchro">Réessayer</button></section>` : `<p class="vide" role="status">Chargement des données…</p>`; return;
+  }
   const actif = document.activeElement; const garde = actif && actif.id && $("#contenu").contains(actif) && /INPUT|TEXTAREA/.test(actif.tagName) ? { id: actif.id, v: actif.value, pos: actif.selectionStart } : null;
   $("#contenu").innerHTML = (VUES[vue] || VUES.accueil)();
+  if (vue === "carte") {
+    const canvas = $("#canvas-carte"), m = membre(profil.membre_id);
+    if (canvas && m) {
+      dessinerCarte(m, canvas).then(() => {
+        if (!canvas.isConnected) return;
+        canvas.dataset.ready = "true";
+        $("#carte-etat").textContent = "Carte prête.";
+        $("#contenu").querySelectorAll("[data-act^=carte-]").forEach(b => b.disabled = false);
+      }).catch(() => { if (canvas.isConnected) $("#carte-etat").textContent = "Carte indisponible. Actualisez la page pour réessayer."; });
+    }
+  }
   if (garde) { const n = document.getElementById(garde.id); if (n) { n.value = garde.v; n.focus(); try { n.setSelectionRange(garde.pos, garde.pos); } catch (e) { /* type sans sélection */ } } }
 }
 
@@ -267,12 +289,12 @@ const PAGES = {
     const titres = { connexion: "Connexion", inscription: "Créer mon compte", oubli: "Mot de passe oublié", nouveau: "Nouveau mot de passe" };
     return `<section class="carte auth">
       <img src="logo-sde.png" alt="" width="90" height="92" class="auth-logo">
-      <h1>${titres[modeAuth]}</h1>
+      <p class="auth-kicker">ESPACE MEMBRES · SDE</p><h1>${titres[modeAuth]}</h1>
       <p class="aide">Espace réservé aux membres du Mouvement Prophético-Apostolique Soldats de l'Éternel.</p>
       <form id="form-auth">
         ${modeAuth === "inscription" ? `<label for="a-nom">Prénom et nom</label><input id="a-nom" name="nom" required autocomplete="name">` : ""}
         ${modeAuth !== "nouveau" ? `<label for="a-email">Adresse e-mail</label><input id="a-email" name="email" type="email" required autocomplete="email">` : ""}
-        ${modeAuth !== "oubli" ? `<label for="a-mdp">Mot de passe${modeAuth === "inscription" || modeAuth === "nouveau" ? " (8 caractères minimum)" : ""}</label><input id="a-mdp" name="mdp" type="password" required minlength="${modeAuth === "connexion" ? 1 : 8}" autocomplete="${modeAuth === "connexion" ? "current-password" : "new-password"}">` : ""}
+        ${modeAuth !== "oubli" ? `<label for="a-mdp">Mot de passe${modeAuth === "inscription" || modeAuth === "nouveau" ? " (8 caractères minimum)" : ""}</label><input id="a-mdp" name="mdp" type="password" required minlength="${modeAuth === "connexion" ? 1 : 8}" autocomplete="${modeAuth === "connexion" ? "current-password" : "new-password"}"><button type="button" class="lien mdp-toggle" data-act="toggle-mdp" aria-controls="a-mdp" aria-pressed="false">Afficher le mot de passe</button>` : ""}
         <p class="aide" id="auth-msg" role="alert"></p>
         <p><button class="btn btn-or" type="submit" style="width:100%;justify-content:center">${{ connexion: "Se connecter", inscription: "Créer mon compte", oubli: "Recevoir le lien", nouveau: "Enregistrer le mot de passe" }[modeAuth]}</button></p>
       </form>
@@ -326,6 +348,16 @@ async function chargerFichePublique() {
   rendre();
 }
 
+const ficheComplete = (m) => !!(m.anniv && m.annee && String(m.lieu_naissance || "").trim());
+function membresFiltres() {
+  const F = filtres.membres; const q = norm(F.q);
+  return D.membres.filter(m => F.archives ? m.actif === false : m.actif !== false)
+    .filter(m => !F.statut || m.statut === F.statut)
+    .filter(m => !F.implantation || m.implantation === F.implantation)
+    .filter(m => !F.completude || (F.completude === "complete" ? ficheComplete(m) : !ficheComplete(m)))
+    .filter(m => !q || norm([m.prenoms,m.nom,m.matricule,m.telephone,m.fonction,m.eglise,m.pole,m.lieu_naissance].join(" ")).includes(q)).sort(triNom);
+}
+
 /* ---------- Vues de l'application ---------- */
 const VUES = {
   accueil() {
@@ -368,10 +400,9 @@ const VUES = {
   },
 
   membres() {
-    const F = filtres.membres; const q = norm(F.q);
-    const liste = D.membres.filter((m) => (F.archives ? m.actif === false : m.actif !== false))
-      .filter((m) => !F.statut || m.statut === F.statut).filter((m) => !F.implantation || m.implantation === F.implantation)
-      .filter((m) => !q || norm([m.prenoms, m.nom, m.matricule, m.telephone, m.fonction, m.eglise, m.pole, m.lieu_naissance].join(" ")).includes(q)).sort(triNom);
+    const F = filtres.membres;
+    const liste = membresFiltres();
+    const incompletes = actifs().filter(m => !ficheComplete(m)).length;
     const impl = [...new Set([...structuresDe("implantation").map((s) => s.nom), ...D.membres.map((m) => m.implantation).filter(Boolean)])];
     const stat = [...new Set([...STATUTS, ...D.membres.map((m) => m.statut).filter(Boolean)])];
     return `
@@ -380,14 +411,15 @@ const VUES = {
         <select id="f-statut" aria-label="Statut"><option value="">Tous les statuts</option>${stat.map((s) => `<option ${s === F.statut ? "selected" : ""}>${esc(s)}</option>`).join("")}</select>
         <select id="f-impl" aria-label="Implantation"><option value="">Toutes les implantations</option>${impl.map((s) => `<option ${s === F.implantation ? "selected" : ""}>${esc(s)}</option>`).join("")}</select>
         ${peut("membres") ? `<button class="btn" data-act="ajout-membre">+ Nouveau membre</button>` : ""}
-        ${peut("membres") ? `<button class="btn btn-ghost" data-act="export-csv">Exporter (CSV)</button>` : ""}
+        <select id="f-completude" aria-label="Complétude des fiches"><option value="">Toutes les fiches</option><option value="complete" ${F.completude === "complete" ? "selected" : ""}>Fiches complètes</option><option value="incomplete" ${F.completude === "incomplete" ? "selected" : ""}>Fiches incomplètes</option></select>
+        ${peut("membres") ? `<button class="btn btn-ghost" data-act="export-csv">Exporter tous les actifs (CSV)</button><button class="btn btn-ghost" data-act="export-selection">Exporter la sélection</button>` : ""}
         <label class="case" style="margin:0"><input type="checkbox" id="f-archives" ${F.archives ? "checked" : ""}> Voir les archivés</label>
       </div>
-      <section class="carte"><p class="aide">${pluriel(liste.length, "membre")} · touchez un nom pour voir la fiche</p>
+      <section class="carte"><p class="aide" role="status">${pluriel(liste.length, "membre")} affiché(s) · ${incompletes} fiche(s) active(s) à compléter (date, année et lieu de naissance)</p>
         ${liste.length ? `<ul class="liste">${liste.map((m) => `
           <li class="ligne cliquable" data-act="fiche-membre" data-id="${m.id}">
             ${pastille(m)}
-            <div class="ligne-corps"><p class="ligne-titre">${esc(nomComplet(m))}</p>
+            <div class="ligne-corps"><p class="ligne-titre"><button type="button" class="nom-fiche" data-act="fiche-membre" data-id="${m.id}" aria-label="Voir la fiche de ${esc(nomComplet(m))}">${esc(nomComplet(m))}</button></p>
               <p class="ligne-sous">${[m.statut && `<span class="etiquette">${esc(m.statut)}</span>`, m.fonction && esc(m.fonction), m.anniv && `🎂 ${jourMois(m.anniv)}${m.annee ? " " + m.annee : ""}`, m.implantation && esc(m.implantation)].filter(Boolean).join(" · ")}</p></div>
             <span class="ligne-actions">${m.telephone ? `<a class="btn btn-sm btn-ghost" href="tel:${esc(String(m.telephone).replace(/\s/g, ""))}" aria-label="Appeler">📞</a><a class="btn btn-sm btn-wa" href="${lienWa(m.telephone, "")}" target="_blank" rel="noopener" aria-label="WhatsApp">WA</a>` : ""}</span>
           </li>`).join("")}</ul>` : `<p class="vide">Aucun membre ne correspond.</p>`}
@@ -462,7 +494,7 @@ const VUES = {
 
   finances() {
     if (!peut("finances")) {
-      const miennes = D.operations;
+      const miennes = D.operations.filter(o => o.membre_id === profil.membre_id);
       return `<h1>Mes contributions</h1><section class="carte">
         ${profil.membre_id ? (miennes.length ? `<ul class="liste">${miennes.map(ligneOp).join("")}</ul><p class="aide">Total : <b>${argent(miennes.filter((o) => o.sens === "entree").reduce((s, o) => s + Number(o.montant), 0))}</b></p>` : `<p class="vide">Aucune contribution enregistrée à votre nom.</p>`)
           : `<p class="vide">Votre compte n'est pas encore relié à votre fiche de membre. Demandez-le à un administrateur.</p>`}</section>`;
@@ -475,7 +507,7 @@ const VUES = {
     const cotis = actifs().sort(triNom).map((m) => ({ m, paye: duMois.filter((o) => o.categorie === "Cotisation" && o.membre_id === m.id).reduce((t, o) => t + Number(o.montant), 0) }));
     const attendu = Number(D.reglages.finances.cotisationMensuelle) || 0;
     const parCat = (l) => Object.entries(l.reduce((acc, o) => { const k = `${o.sens === "entree" ? "＋" : "－"} ${o.categorie}`; acc[k] = (acc[k] || 0) + Number(o.montant); return acc; }, {})).sort((a, b) => b[1] - a[1]);
-    const payes = cotis.filter((c) => c.paye > 0).length;
+    const payes = cotis.filter((c) => c.paye > 0 && (!attendu || c.paye >= attendu)).length;
     return `
       <div class="outils"><h1>Finances</h1>
         <input type="month" id="fin-mois" value="${esc(ym)}" aria-label="Mois">
@@ -490,8 +522,8 @@ const VUES = {
       </div>
       <section class="carte" style="margin-top:1rem"><h2>Cotisations de ${moisFr(ym)}</h2>
         <p class="aide">${payes} sur ${cotis.length} membres à jour${attendu ? ` · cotisation attendue : ${argent(attendu)}` : ""}</p>
-        <ul class="liste">${cotis.map(({ m, paye }) => `<li class="ligne">${pastille(m, paye ? "" : "gris")}<div class="ligne-corps"><p class="ligne-titre">${esc(nomComplet(m))}</p><p class="ligne-sous">${paye ? `<span class="etiquette or">Payé : ${argent(paye)}</span>` : "Pas encore payé"}</p></div>
-          <span class="ligne-actions"><button class="btn btn-sm" data-act="ajout-cotis" data-id="${m.id}">Enregistrer</button>${!paye && m.telephone ? `<a class="btn btn-sm btn-wa" href="${lienWa(m.telephone, messageCotisation(m, ym))}" target="_blank" rel="noopener">Relancer</a>` : ""}</span></li>`).join("")}</ul></section>
+        <ul class="liste">${cotis.map(({ m, paye }) => `<li class="ligne">${pastille(m, paye ? "" : "gris")}<div class="ligne-corps"><p class="ligne-titre">${esc(nomComplet(m))}</p><p class="ligne-sous">${paye ? `<span class="etiquette ${attendu && paye < attendu ? "rouge" : "or"}">${attendu && paye < attendu ? "Partiel" : "Payé"} : ${argent(paye)}</span>` : "Pas encore payé"}</p></div>
+          <span class="ligne-actions"><button class="btn btn-sm" data-act="ajout-cotis" data-id="${m.id}">Enregistrer</button>${(!paye || (attendu && paye < attendu)) && m.telephone ? `<a class="btn btn-sm btn-wa" href="${lienWa(m.telephone, messageCotisation(m, ym))}" target="_blank" rel="noopener">Relancer</a>` : ""}</span></li>`).join("")}</ul></section>
       <div class="grille-2" style="margin-top:1rem">
         <section class="carte"><h2>Bilan de ${moisFr(ym)}</h2>${barres(parCat(duMois), argent)}</section>
         <section class="carte"><h2>Bilan ${annee}</h2>${barres(parCat(deLAnnee), argent)}<p class="aide">Entrées ${argent(total(deLAnnee, "entree"))} · Dépenses ${argent(total(deLAnnee, "sortie"))}</p></section>
@@ -525,7 +557,7 @@ const VUES = {
     const mon = profil.membre_id;
     return `
       <div class="outils"><h1>Programmes</h1>${peut("contenu") ? `<button class="btn" data-act="ajout-prog">+ Nouveau programme</button>` : ""}</div>
-      <p class="aide" style="margin-top:-.5rem;margin-bottom:1rem">Soldier's Academy, Aleph 12, Love School, IN FIRE… Suivez les inscriptions et la progression de chacun.</p>
+      <p class="aide" style="margin-top:-.5rem;margin-bottom:1rem">Soldiers Academy, ALPHA 12, Love School, IN FIRE… Suivez les inscriptions et la progression de chacun.</p>
       ${D.programmes.map((p) => {
         const ins = D.inscriptions.filter((i) => i.programme_id === p.id);
         const moi = mon && ins.find((i) => i.membre_id === mon);
@@ -587,8 +619,8 @@ const VUES = {
   carte() {
     const m = membre(profil.membre_id);
     return `<h1>Ma carte de membre</h1>
-      ${m ? `<section class="carte" style="text-align:center"><canvas id="canvas-carte" class="apercu-carte" width="1016" height="640" aria-label="Carte de membre"></canvas>
-        <p style="display:flex;gap:.5rem;flex-wrap:wrap;justify-content:center;margin-top:1rem"><button class="btn btn-or" data-act="carte-telecharger" data-id="${m.id}">⬇ Télécharger</button><button class="btn btn-ghost" data-act="carte-partager" data-id="${m.id}">Partager</button></p>
+      ${m ? `<section class="carte" style="text-align:center"><canvas id="canvas-carte" class="apercu-carte" width="1016" height="640" aria-label="Carte de membre"></canvas><p id="carte-etat" class="aide" role="status">Préparation de la carte…</p>
+        <p style="display:flex;gap:.5rem;flex-wrap:wrap;justify-content:center;margin-top:1rem"><button class="btn btn-or" data-act="carte-telecharger" data-id="${m.id}" disabled>⬇ Télécharger</button><button class="btn btn-ghost" data-act="carte-partager" data-id="${m.id}" disabled>Partager</button></p>
         <p class="aide">Présentez cette carte sur votre téléphone ou imprimez-la. Le QR code contient votre matricule.</p></section>`
         : `<section class="carte"><p class="vide">Votre compte n'est pas encore relié à votre fiche de membre. Un administrateur peut le faire dans Réglages → Comptes.</p></section>`}`;
   },
@@ -791,13 +823,13 @@ function ouvrirForm(sorte, id, init = {}) {
     const fd = new FormData(form); const obj = {};
     for (const [cle, , type] of S.champs) {
       if (type === "case") obj[cle] = form.elements[cle].checked;
-      else if (type === "anniv") { const j = fd.get("anniv_j"), m = fd.get("anniv_m"); obj.anniv = j && m ? `${pad(m)}-${pad(j)}` : null; }
+      else if (type === "anniv") { const j = fd.get("anniv_j"), m = fd.get("anniv_m"); if (Boolean(j) !== Boolean(m)) { toast("Indiquez le jour et le mois de naissance."); return false; } obj.anniv = j && m ? `${pad(m)}-${pad(j)}` : null; }
       else {
         const v = String(fd.get(cle) || "").trim();
         obj[cle] = type === "number" ? (v === "" ? null : Number(v)) : v === "" ? (cle === "prenoms" ? "" : null) : v;
       }
     }
-    if (obj.anniv) { const [m, j] = obj.anniv.split("-").map(Number); if (j > new Date(2024, m, 0).getDate()) { toast(`Le ${j} ${MOIS[m - 1]} n'existe pas.`); return false; } }
+    if (obj.anniv) { const [m, j] = obj.anniv.split("-").map(Number); if (j > new Date(obj.annee || 2024, m, 0).getDate()) { toast(`Le ${j} ${MOIS[m - 1]} n'existe pas.`); return false; } }
     if (sorte === "op" && obj.categorie === "Cotisation" && !obj.mois) obj.mois = String(obj.date).slice(0, 7);
     if (sorte === "membre") { obj.maj = new Date().toISOString(); obj.maj_par = session.user.id; }
     await enregistrer(S.table, obj, x && x.id); rendre(); toast("Enregistré.");
@@ -1106,8 +1138,9 @@ function exporterIcsEvt() {
 /* ---------- Exports ---------- */
 function csvCell(v) { let s = String(v ?? ""); if (/^[=+\-@\t\r]/.test(s)) s = "'" + s; return /[";\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; }
 function csv(nom, cols, lignes) { telecharger(nom, "\ufeff" + [cols.map((c) => c[1]).join(";"), ...lignes.map((x) => cols.map(([k]) => csvCell(typeof k === "function" ? k(x) : x[k])).join(";"))].join("\r\n"), "text/csv"); }
-function exporterCsv() {
-  csv(`SDE-membres-${isoJour(new Date())}.csv`, [["matricule", "Matricule"], ["nom", "Nom"], ["prenoms", "Prénoms"], [(m) => jourMois(m.anniv), "Anniversaire"], ["annee", "Année"], ["lieu_naissance", "Lieu de naissance"], ["sexe", "Sexe"], ["telephone", "Téléphone"], ["email", "E-mail"], ["statut", "Statut"], ["fonction", "Fonction"], ["implantation", "Implantation"], ["pole", "Pôle"], ["adhesion", "Entrée"], ["eglise", "Église"], ["quartier", "Quartier"]], actifs().sort(triNom));
+function exporterCsv(selection = false) {
+  if (!peut("membres")) return;
+  csv(`SDE-membres-${selection === true ? "selection-" : ""}${isoJour(new Date())}.csv`, [["matricule", "Matricule"], ["nom", "Nom"], ["prenoms", "Prénoms"], [(m) => jourMois(m.anniv), "Anniversaire"], ["annee", "Année"], ["lieu_naissance", "Lieu de naissance"], ["sexe", "Sexe"], ["telephone", "Téléphone"], ["email", "E-mail"], ["statut", "Statut"], ["fonction", "Fonction"], ["implantation", "Implantation"], ["pole", "Pôle"], ["adhesion", "Entrée"], ["eglise", "Église"], ["quartier", "Quartier"]], selection === true ? membresFiltres() : actifs().sort(triNom));
 }
 function exporterOps() {
   const a = filtres.finances.mois.slice(0, 4);
@@ -1166,7 +1199,8 @@ async function chargerProfil() {
 }
 async function demarrerSession(s) {
   session = s; profil = null;
-  if (!session) { D = vide(); rendre(); return; }
+  if (!session) { D = vide(); derniereSynchro = 0; horsLigne = false; photos.clear(); rendre(); return; }
+  D = vide(); derniereSynchro = 0; horsLigne = false; photos.clear();
   const enCache = lireCache();
   try { await chargerProfil(); localStorage.setItem("sde-profil-" + session.user.id, JSON.stringify(profil)); }
   catch (e) { horsLigne = true; try { profil = JSON.parse(localStorage.getItem("sde-profil-" + session.user.id) || "null"); } catch (x) { profil = null; } }
@@ -1227,7 +1261,13 @@ document.addEventListener("click", async (ev) => {
   const A = {
     aller: () => { if ($("#fenetre").open) $("#fenetre").close(); aller(el.dataset.v); },
     "auth-mode": () => { modeAuth = el.dataset.v; rendre(); },
-    deconnexion: async () => { if (cacheCle()) localStorage.removeItem(cacheCle()); await sb.auth.signOut(); },
+    "toggle-mdp": () => {
+      const input = $("#a-mdp"); if (!input) return;
+      const visible = input.type === "password"; input.type = visible ? "text" : "password";
+      el.textContent = visible ? "Masquer le mot de passe" : "Afficher le mot de passe";
+      el.setAttribute("aria-pressed", String(visible));
+    },
+    deconnexion: async () => { if (cacheCle()) localStorage.removeItem(cacheCle()); if (session) localStorage.removeItem("sde-profil-" + session.user.id); await sb.auth.signOut(); },
     "actualiser-profil": async () => { try { await chargerProfil(); if (role() !== "attente") demarrerSession(session); else toast("Votre compte n'est pas encore validé."); } catch (e) { erreur(e, "Vérification"); } },
     synchro: async () => { await synchroniser(); if (!horsLigne) toast("Données à jour."); },
     "fiche-membre": () => ficheMembre(id),
@@ -1260,7 +1300,7 @@ document.addEventListener("click", async (ev) => {
     "gerer-compte": () => gererCompte(id),
     "mon-nom": async () => { const n = prompt("Votre prénom et nom :", profil.nom || ""); if (n === null) return; try { const { error } = await sb.from("profils").update({ nom: n.trim() }).eq("id", profil.id); if (error) throw error; await chargerProfil(); rendre(); toast("Enregistré."); } catch (e) { erreur(e, "Enregistrement"); } },
     "changer-mdp": async () => { const n = prompt("Nouveau mot de passe (8 caractères minimum) :"); if (!n) return; if (n.length < 8) { toast("8 caractères minimum."); return; } const { error } = await sb.auth.updateUser({ password: n }); if (error) erreur(error, "Changement"); else toast("Mot de passe changé."); },
-    "export-ics-anniv": exporterIcsAnniv, "export-ics-evt": exporterIcsEvt, "export-csv": exporterCsv, exporter, "importer-ancien": importerAncien, notifs: activerNotifs
+    "export-ics-anniv": exporterIcsAnniv, "export-ics-evt": exporterIcsEvt, "export-csv": () => exporterCsv(), "export-selection": () => exporterCsv(true), exporter, "importer-ancien": importerAncien, notifs: activerNotifs
   };
   if (A[el.dataset.act]) { if (el.tagName === "BUTTON" || el.tagName === "LI") ev.preventDefault(); A[el.dataset.act](); }
 });
@@ -1272,6 +1312,8 @@ document.addEventListener("input", (ev) => {
 });
 document.addEventListener("change", (ev) => {
   const t = ev.target;
+  if (t.id === "nav-rubrique") return aller(t.value);
+  if (t.id === "f-completude") { filtres.membres.completude = t.value; rendre(); }
   if (t.id === "f-statut") { filtres.membres.statut = t.value; rendre(); }
   if (t.id === "f-impl") { filtres.membres.implantation = t.value; rendre(); }
   if (t.id === "f-archives") { filtres.membres.archives = t.checked; rendre(); }
@@ -1290,7 +1332,7 @@ document.addEventListener("submit", async (ev) => {
     ev.preventDefault(); const e = f.elements; const msg = $("#fiche-msg");
     const anniv = e.j.value && e.m.value ? `${pad(e.m.value)}-${pad(e.j.value)}` : "";
     if ((e.j.value && !e.m.value) || (!e.j.value && e.m.value)) { msg.textContent = "Indiquez le jour et le mois."; return; }
-    if (anniv) { const [m, j] = anniv.split("-").map(Number); if (j > new Date(2024, m, 0).getDate()) { msg.textContent = `Le ${j} ${MOIS[m - 1]} n'existe pas.`; return; } }
+    if (anniv) { const [m, j] = anniv.split("-").map(Number); if (j > new Date(Number(e.annee.value) || 2024, m, 0).getDate()) { msg.textContent = `Le ${j} ${MOIS[m - 1]} n'existe pas.`; return; } }
     msg.textContent = "Envoi…";
     const { data, error } = await sb.rpc("completer_fiche", { p_jeton: ficheEtat.jeton, p: { anniv, annee: e.annee.value, lieu_naissance: e.lieu_naissance.value.trim(), sexe: e.sexe.value, email: e.email.value.trim(), quartier: e.quartier.value.trim() } });
     if (error || !data) { msg.textContent = error ? "Envoi impossible : vérifiez votre connexion et réessayez." : "Ce lien n'est plus valable."; return; }

@@ -1,20 +1,20 @@
 /* Service worker : l'application s'ouvre même hors connexion (les données viennent de la copie enregistrée). */
-const CACHE = "sde-gestion-v4";
+const CACHE = "sde-gestion-v5";
 const FICHIERS = ["./", "index.html", "styles.css", "app.js", "lib/supabase.js", "lib/qrcode.js", "manifest.webmanifest", "logo-sde.png", "icone-192.png", "icone-512.png"];
 
 self.addEventListener("install", (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FICHIERS)).then(() => self.skipWaiting()));
 });
 self.addEventListener("activate", (e) => {
-  e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim()));
+  e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k.startsWith("sde-gestion-") && k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim()));
 });
 // Réseau d'abord (pour recevoir les mises à jour), cache en secours. Les appels à la base ne passent pas par le cache.
 self.addEventListener("fetch", (e) => {
   const req = e.request;
   if (req.method !== "GET" || new URL(req.url).origin !== location.origin) return;
   e.respondWith(
-    fetch(req).then((r) => { const copie = r.clone(); caches.open(CACHE).then((c) => c.put(req, copie)); return r; })
-      .catch(() => caches.match(req, { ignoreSearch: true }).then((r) => r || caches.match("index.html")))
+    fetch(req).then((r) => { if (r.ok && r.type !== "opaque") { const copie = r.clone(); e.waitUntil(caches.open(CACHE).then((c) => c.put(req, copie)).catch(() => {})); } return r; })
+      .catch(() => caches.match(req, { ignoreSearch: true }).then((r) => r || (req.mode === "navigate" ? caches.match("index.html") : Response.error())))
   );
 });
 self.addEventListener("notificationclick", (e) => {
