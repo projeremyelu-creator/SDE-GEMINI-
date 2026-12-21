@@ -4,6 +4,8 @@ import contextlib, http.server, pathlib, threading, sys, os
 from playwright.sync_api import sync_playwright
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 BASELINE = "--baseline" in sys.argv
+CAPTURES = ROOT / "captures-recette"
+CAPTURES.mkdir(exist_ok=True)
 mock = r"""
 let user = {id:'test-local'}, profile = {id:'test-local',nom:'Admin Démo',email:'demo@example.invalid',role:location.search.includes('membre')?'membre':'admin',membre_id:'m1'};
 let data={membres:[{id:'m1',nom:'DEMO',prenoms:'Camille',matricule:'SDE-TEST-01',statut:'Membre',anniv:'02-29',annee:2000,lieu_naissance:'Abidjan',actif:true,implantation:'Côte d’Ivoire',fonction:'Responsable de démonstration'},{id:'m2',nom:'EXEMPLE',prenoms:'Alex',matricule:'SDE-TEST-02',statut:'Aspirant·e',anniv:'12-15',actif:true}],profils:[profile],reglages:[{cle:"finances",valeur:{cotisationMensuelle:1000}}],operations:[{id:"o1",membre_id:"m1",sens:"entree",categorie:"Cotisation",montant:500,date:new Date().toISOString().slice(0,10),mois:new Date().toISOString().slice(0,7),libelle:"Cotisation démo"},{id:"o2",membre_id:"m2",sens:"entree",categorie:"Cotisation",montant:1000,date:new Date().toISOString().slice(0,10),mois:new Date().toISOString().slice(0,7),libelle:"Autre contribution"}]};
@@ -30,6 +32,7 @@ with contextlib.ExitStack() as stack:
         for w in [320,390,768,1440]:
             ctx,page=new_page(w)
             page.goto(base); page.get_by_role("heading",name="Connexion").wait_for()
+            page.screenshot(path=str(CAPTURES / f"connexion-{w}.png"))
             check(f"Connexion sans débordement {w}",page.evaluate("document.documentElement.scrollWidth===innerWidth"))
             check(f"Mot de passe affichable {w}",page.get_by_role("button",name="Afficher le mot de passe").count()==1)
             if not BASELINE:
@@ -40,6 +43,7 @@ with contextlib.ExitStack() as stack:
                 check(f"Mot de passe remasqué {w}",page.locator("#a-mdp").get_attribute("type")=="password")
             page.goto(base+"?connecte#accueil")
             page.get_by_text("membres actifs",exact=True).wait_for()
+            page.screenshot(path=str(CAPTURES / f"accueil-{w}.png"),full_page=True)
             for section in ["accueil","membres","anniversaires","agenda","prieres","finances","bibliotheque","programmes","annonces","organisation","carte","reglages"]:
                 if BASELINE: page.evaluate("(v)=>location.hash=v",section)
                 elif w < 900: page.locator("#nav-rubrique").select_option(section)
@@ -58,12 +62,14 @@ with contextlib.ExitStack() as stack:
                 page.get_by_role("dialog",name="Camille DEMO").wait_for()
                 page.get_by_role("button",name="Fermer",exact=True).click()
                 page.locator("#f-completude").select_option("incomplete")
+                page.screenshot(path=str(CAPTURES / f"membres-{w}.png"),full_page=True)
                 check(f"Filtre fiches incomplètes {w}",page.get_by_text("Alex EXEMPLE",exact=True).count()==1 and page.get_by_text("Camille DEMO",exact=True).count()==0)
                 with page.expect_download() as d: page.get_by_role("button",name="Exporter la sélection").click()
                 txt=pathlib.Path(d.value.path()).read_text(encoding="utf-8-sig")
                 check(f"Export sélection {w}","EXEMPLE" in txt and "DEMO" not in txt and "Lieu de naissance" in txt)
             page.evaluate("location.hash='carte'"); page.locator("#canvas-carte").wait_for()
             if not BASELINE:page.wait_for_function("document.querySelector('#canvas-carte').dataset.ready==='true'")
+            page.screenshot(path=str(CAPTURES / f"carte-{w}.png"),full_page=True)
             check(f"Carte numérique effectivement dessinée {w}",page.locator("#canvas-carte").evaluate("c=>c.getContext('2d').getImageData(50,50,1,1).data[3]>0"))
             ctx.close()
         if not BASELINE:
