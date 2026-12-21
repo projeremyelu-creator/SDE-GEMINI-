@@ -436,7 +436,7 @@ const PAGES = {
   fiche() {
     const f = ficheEtat;
     if (f.etat === "chargement") return `<p class="vide">Chargement de votre fiche…</p>`;
-    if (f.etat === "invalide") return `<section class="carte auth"><h1>Lien expiré</h1><p>Ce lien n'est plus valable. Demandez-en un nouveau à un responsable du mouvement.</p></section>`;
+    if (f.etat === "invalide") return `<section class="carte auth"><h1>Lien expiré</h1><p>Ce lien n'est plus valable : il a déjà servi ou a dépassé 7 jours. Demandez-en un nouveau à un responsable du mouvement.</p></section>`;
     if (f.etat === "merci") return `<section class="carte auth"><img src="logo-sde.png" alt="" width="90" height="92" class="auth-logo"><h1>Merci ${esc(f.data.prenoms || "")} !</h1><p>Votre fiche a été mise à jour. Que Dieu vous bénisse.</p></section>`;
     const d = f.data || {};
     const [m, j] = d.anniv ? d.anniv.split("-") : ["", ""];
@@ -451,7 +451,7 @@ const PAGES = {
           <div><label for="p-a">Année de naissance</label><input id="p-a" name="annee" type="number" min="1900" max="2100" value="${esc(d.annee || "")}"></div>
           <div><label for="p-l">Lieu de naissance</label><input id="p-l" name="lieu_naissance" value="${esc(d.lieu_naissance || "")}"></div>
           <div><label for="p-s">Sexe</label><select id="p-s" name="sexe"><option value="">—</option>${["Homme", "Femme"].map((s) => `<option ${d.sexe === s ? "selected" : ""}>${s}</option>`).join("")}</select></div>
-          <div><label for="p-e">E-mail</label><input id="p-e" name="email" type="email" value="${esc(d.email || "")}"></div>
+          ${d.email_renseigne ? `<div><p class="aide" style="margin-top:1.6rem">Votre adresse e-mail est déjà enregistrée. Pour la changer, adressez-vous à un responsable.</p></div>` : `<div><label for="p-e">E-mail</label><input id="p-e" name="email" type="email" autocomplete="email"></div>`}
           <div class="large"><label for="p-q">Ville / quartier</label><input id="p-q" name="quartier" value="${esc(d.quartier || "")}"></div>
         </div>
         <p class="aide" id="fiche-msg" role="alert"></p>
@@ -1101,8 +1101,8 @@ async function lienFiche(id) {
   try {
     const { data, error } = await sb.from("liens_fiche").insert({ membre_id: id }).select("jeton").single(); if (error) throw error;
     const url = `${location.origin}${location.pathname}#fiche/${data.jeton}`;
-    const texte = `Bonjour ${prenom(m)} ! Le ${C().nomCourt} met à jour son registre des membres. Merci de vérifier et compléter ta fiche (date et lieu de naissance…) en ouvrant ce lien, valable 30 jours :\n${url}`;
-    fenetreInfo(`Lien pour ${nomComplet(m)}`, `<p>Ce lien personnel permet à ${esc(prenom(m))} de compléter sa fiche sans compte. Il est valable 30 jours.</p>
+    const texte = `Bonjour ${prenom(m)} ! Le ${C().nomCourt} met à jour son registre des membres. Merci de vérifier et compléter ta fiche (date et lieu de naissance…) en ouvrant ce lien (valable 7 jours, une seule fois) :\n${url}`;
+    fenetreInfo(`Lien pour ${nomComplet(m)}`, `<p>Ce lien personnel permet à ${esc(prenom(m))} de compléter sa fiche sans compte. Il est valable 7 jours et ne sert qu’une fois.</p>
       <div class="message-apercu">${esc(texte)}</div>
       <p style="display:flex;gap:.5rem;flex-wrap:wrap;margin-top:.8rem">${m.telephone ? `<a class="btn btn-wa" href="${lienWa(m.telephone, texte)}" target="_blank" rel="noopener">Envoyer sur WhatsApp</a>` : ""}<button type="button" class="btn btn-ghost" id="lf-copier">Copier</button></p>`,
     () => { $("#lf-copier").onclick = () => copier(texte); });
@@ -1715,7 +1715,7 @@ document.addEventListener("submit", async (ev) => {
     if ((e.j.value && !e.m.value) || (!e.j.value && e.m.value)) { msg.textContent = "Indiquez le jour et le mois."; return; }
     if (anniv) { const [m, j] = anniv.split("-").map(Number); if (j > new Date(Number(e.annee.value) || 2024, m, 0).getDate()) { msg.textContent = `Le ${j} ${MOIS[m - 1]} n'existe pas.`; return; } }
     msg.textContent = "Envoi…";
-    const { data, error } = await sb.rpc("completer_fiche", { p_jeton: ficheEtat.jeton, p: { anniv, annee: e.annee.value, lieu_naissance: e.lieu_naissance.value.trim(), sexe: e.sexe.value, email: e.email.value.trim(), quartier: e.quartier.value.trim() } });
+    const { data, error } = await sb.rpc("completer_fiche", { p_jeton: ficheEtat.jeton, p: { anniv, annee: e.annee.value, lieu_naissance: e.lieu_naissance.value.trim(), sexe: e.sexe.value, email: e.email ? e.email.value.trim() : "", quartier: e.quartier.value.trim() } });
     if (error || !data) { msg.textContent = error ? "Envoi impossible : vérifiez votre connexion et réessayez." : "Ce lien n'est plus valable."; return; }
     ficheEtat.etat = "merci"; rendre(); return;
   }
