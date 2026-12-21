@@ -280,7 +280,6 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 .onglets::-webkit-scrollbar { display: block; height: 5px; }
 .onglets::-webkit-scrollbar-thumb { background: #8066b4; border-radius: 10px; }
 .onglets button { border-radius: 9px; padding: .45rem .75rem; }
-.navigation-mobile { display: none; }
 .skip-link { position: absolute; left: .75rem; top: -5rem; z-index: 100; background: #fff; color: var(--violet-fonce); padding: .7rem 1rem; border-radius: 6px; }
 .skip-link:focus { top: .4rem; }
 dialog { max-width: calc(100% - 1rem); max-height: 92dvh; }
@@ -288,10 +287,6 @@ dl.fiche { grid-template-columns: minmax(0,1fr) minmax(0,1.45fr); }
 .fiche-tete { flex-wrap: wrap; }
 #toast { bottom: max(1.2rem, env(safe-area-inset-bottom)); }
 @media (max-width: 899px) {
-  .navigation-mobile:not([hidden]) { display: flex; gap: .7rem; align-items: center; padding: .6rem .85rem; background: var(--nuit); color: #fff; position: sticky; top: 0; z-index: 10; }
-  .navigation-mobile label { font-size: .85rem; color: #f5e8bb; margin: 0; font-weight: 700; }
-  .navigation-mobile select { background: #352854; color: white; border: 1px solid #8e7ab7; }
-  .onglets { display: none; }
 }
 @media (max-width: 600px) {
   .grille { grid-template-columns: repeat(2, minmax(0,1fr)); }
@@ -304,7 +299,7 @@ dl.fiche { grid-template-columns: minmax(0,1fr) minmax(0,1.45fr); }
   dl.fiche { display: block; }
   dl.fiche dt { margin-top: .65rem; }
 }
-@media print { .navigation-mobile, .skip-link { display: none!important; } }
+@media print { .barre-bas, .panneau-plus, .skip-link { display: none!important; } }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { scroll-behavior: auto!important; transition-duration: 0s!important; } }
 
 /* Import de fichiers et photo de compte */
@@ -332,3 +327,69 @@ input[type=file]::file-selector-button { border: 0; border-radius: 7px; backgrou
   .connecte .entete-droite .aide-installation { display: none; }
   .installation-actions .btn { flex: 1 1 100%; }
 }
+
+/* ---------- Navigation v9 : barre latérale groupée (ordinateur), barre du bas + « Plus » (téléphone) ---------- */
+.ico { width: 1.25rem; height: 1.25rem; flex: none; display: block; }
+.btn .ico { width: 1.1rem; height: 1.1rem; }
+.connecte .aide-installation { display: none; }
+.nav-groupe { display: grid; gap: .15rem; }
+.nav-titre { margin: .9rem .75rem .3rem; font-size: .8rem; font-weight: 700; color: #a99bc6; }
+.onglets button, .panneau-plus button[data-vue] {
+  display: flex; flex-direction: row; align-items: center; gap: .7rem; width: 100%; min-height: 44px;
+  background: transparent; border: 0; border-radius: 10px; padding: .5rem .75rem; color: #e4dcf2;
+  font-size: .95rem; text-align: left; cursor: pointer; min-width: 0; box-shadow: none;
+}
+.onglets button:hover, .panneau-plus button[data-vue]:hover { background: rgba(255,255,255,.07); color: #fff; }
+.onglets button.actif, .panneau-plus button[data-vue].actif { background: var(--violet); color: #fff; box-shadow: inset 3px 0 0 var(--or); }
+.onglets button.actif .ico, .panneau-plus button.actif .ico { color: var(--or); }
+
+/* Ordinateur : la navigation devient une colonne fixe à gauche. */
+@media (min-width: 900px) {
+  body.connecte { display: grid; grid-template-columns: 236px minmax(0, 1fr); grid-template-rows: auto 1fr auto; }
+  body.connecte > .entete { grid-column: 1 / -1; }
+  body.connecte > .onglets { grid-column: 1; grid-row: 2 / 4; display: block; position: sticky; top: 0; align-self: start;
+    height: 100vh; overflow-y: auto; padding: .6rem .6rem 1.5rem; background: var(--nuit); border-right: 1px solid #2c2448; }
+  body.connecte > main { grid-column: 2; grid-row: 2; margin: 0 auto; }
+  body.connecte > .pied { grid-column: 2; grid-row: 3; }
+  .barre-bas, .panneau-plus { display: none !important; }
+}
+
+/* Téléphone et tablette : quatre rubriques fréquentes en bas + panneau « Plus ». */
+@media (max-width: 899px) {
+  .onglets { display: none !important; }
+  .barre-bas:not([hidden]) {
+    position: fixed; left: 0; right: 0; bottom: 0; z-index: 30; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr));
+    background: var(--nuit); border-top: 1px solid #3a2f5c; padding: .3rem .3rem max(.3rem, env(safe-area-inset-bottom));
+  }
+  .barre-bas button {
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .2rem; min-height: 54px;
+    background: transparent; border: 0; border-radius: 10px; color: #cfc6e4; font-size: .72rem; cursor: pointer; padding: .3rem .1rem;
+  }
+  .barre-bas button span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .barre-bas button.actif { color: #fff; }
+  .barre-bas button.actif .ico { color: var(--or); }
+  .barre-bas button.actif { box-shadow: inset 0 3px 0 var(--or); border-radius: 0 0 10px 10px; }
+  .barre-bas button:focus-visible { outline: 3px solid #f0d36b; outline-offset: -3px; }
+  body.connecte { padding-bottom: calc(66px + env(safe-area-inset-bottom)); }
+  body.connecte #toast { bottom: calc(76px + env(safe-area-inset-bottom)); }
+  .panneau-plus { margin: auto 0 0; width: 100%; max-width: 100%; max-height: 85dvh; border-radius: 18px 18px 0 0;
+    background: var(--nuit); color: #fff; padding: 1rem 1rem max(1rem, env(safe-area-inset-bottom)); overflow-y: auto; }
+  .panneau-plus-tete { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
+  .panneau-plus-tete h2 { color: #fff; margin: 0; font-size: 1.35rem; }
+  .panneau-plus-tete .btn-ghost { color: #f5e8bb; border-color: #6d5f92; }
+  .panneau-plus .nav-groupe { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .3rem; }
+  .panneau-plus .nav-titre { grid-column: 1 / -1; }
+}
+@media print { body.connecte { display: block; } .onglets { display: none !important; } }
+
+/* ---------- Règle des boutons ----------
+   violet plein (.btn) : action principale, une par carte · contour (.btn-ghost) : actions secondaires
+   or (.btn-or) : réservé aux célébrations (anniversaires, carte de membre)
+   rouge (.btn-danger) : supprimer, se déconnecter · vert (.btn-wa) : WhatsApp uniquement, toujours avec l'icône */
+.btn-sortie { background: transparent; color: var(--rouge); border-color: var(--rouge); }
+.btn-wa::before {
+  content: ""; width: 1.05em; height: 1.05em; flex: none; background: currentColor;
+  -webkit-mask: var(--ico-wa) center / contain no-repeat; mask: var(--ico-wa) center / contain no-repeat;
+}
+:root { --ico-wa: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20.5 11.6a8.5 8.5 0 0 1-12.6 7.5L3.5 20.5l1.4-4.2A8.5 8.5 0 1 1 20.5 11.6z'/%3E%3Cpath d='M9 9.5c.3 2 2.2 4.2 4.8 4.9l1.2-1.2 1.8.9'/%3E%3C/svg%3E"); }
+.sr-only { position: absolute !important; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; border: 0; }
