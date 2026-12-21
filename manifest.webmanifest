@@ -1,0 +1,15 @@
+{
+  "name": "SDE Gestion — Soldats de l'Éternel",
+  "short_name": "SDE Gestion",
+  "description": "Membres, anniversaires, agenda, ressources et annonces du Mouvement Prophético-Apostolique Soldats de l'Éternel.",
+  "lang": "fr",
+  "start_url": "./#accueil",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#14112B",
+  "theme_color": "#14112B",
+  "icons": [
+    { "src": "icone-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable" },
+    { "src": "icone-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ]
+}
