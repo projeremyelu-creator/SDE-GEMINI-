@@ -63,7 +63,7 @@ with contextlib.ExitStack() as stack:
                 page.get_by_role("button",name="Fermer",exact=True).click()
                 page.locator("#f-completude").select_option("incomplete")
                 page.screenshot(path=str(CAPTURES / f"membres-{w}.png"),full_page=True)
-                check(f"Filtre fiches incomplètes {w}",page.get_by_text("Alex EXEMPLE",exact=True).count()==1 and page.get_by_text("Camille DEMO",exact=True).count()==0)
+                check(f"Filtre fiches incomplètes {w}",page.locator("#contenu").get_by_role("button",name="Voir la fiche de Alex EXEMPLE",exact=True).count()==1 and page.locator("#contenu").get_by_role("button",name="Voir la fiche de Camille DEMO",exact=True).count()==0)
                 with page.expect_download() as d: page.get_by_role("button",name="Exporter la sélection").click()
                 txt=pathlib.Path(d.value.path()).read_text(encoding="utf-8-sig")
                 check(f"Export sélection {w}","EXEMPLE" in txt and "DEMO" not in txt and "Lieu de naissance" in txt)
