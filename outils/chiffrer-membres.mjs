@@ -1,12 +1,14 @@
 // Chiffre la liste officielle des membres pour l'application (AES-GCM 256, clé dérivée du code d'accès par PBKDF2-SHA256).
-// Usage : node outils/chiffrer-membres.mjs <export-sde-digital.json> <code-d-acces>
+// Usage : node outils/chiffrer-membres.mjs <liste.json> <code-d-acces>
+// <liste.json> : export « S.D.E. DIGITAL » ou { "membres": [...] } au format de l'application.
 // Produit membres.enc.json. Le fichier source (données en clair) ne doit JAMAIS être ajouté au dépôt.
 import { readFileSync, writeFileSync } from "node:fs";
 import { webcrypto as wc } from "node:crypto";
 
 const [src, code] = process.argv.slice(2);
 if (!src || !code) { console.error("Usage : node outils/chiffrer-membres.mjs <export.json> <code>"); process.exit(1); }
-const docs = JSON.parse(readFileSync(src, "utf8")).docs;
+const entree = JSON.parse(readFileSync(src, "utf8"));
+const docs = entree.docs || {};
 const par = (col) => Object.entries(docs).filter(([k]) => k.split("/")[0] === col).map(([k, v]) => ({ _id: k.split("/").slice(1).join("/"), ...v }));
 const garn = Object.fromEntries(par("garnisons").map((g) => [g._id, g]));
 const IMPL = ["Tunisie", "Burkina Faso", "Italie", "Canada"];
@@ -16,7 +18,8 @@ const implDe = (m) => {
   if (/unis|usa/i.test(pays)) return "USA";
   return IMPL.find((i) => i.toLowerCase() === pays.toLowerCase()) || pays;
 };
-const membres = par("membres").map((m) => ({
+// Entrée : soit l'export « S.D.E. DIGITAL » ({docs}), soit une liste déjà au format de l'application ({membres}).
+const membres = Array.isArray(entree.membres) ? entree.membres : par("membres").map((m) => ({
   id: "off-" + m._id, officiel: true,
   prenoms: m.prenoms || "", nom: m.nom || "", anniv: /^\d{2}-\d{2}$/.test(m.anniv || "") ? m.anniv : "",
   annee: m.annee ? String(m.annee) : "", lieuNaissance: m.lieuNaissance || "",

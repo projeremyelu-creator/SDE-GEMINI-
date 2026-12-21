@@ -1,5 +1,5 @@
 /* Service worker : l'application fonctionne hors connexion. */
-const CACHE = "sde-gestion-v2";
+const CACHE = "sde-gestion-v3";
 const FICHIERS = ["./", "index.html", "styles.css", "app.js", "manifest.webmanifest", "logo-sde.png", "icone-192.png", "icone-512.png"];
 
 self.addEventListener("install", (e) => {
