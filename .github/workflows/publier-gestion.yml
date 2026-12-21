@@ -1,19 +1,5 @@
 name: Publier SDE Gestion
 on:
-  push:
-    branches: [main]
-    paths:
-      - '.github/workflows/publier-gestion.yml'
-      - 'android/**'
-      - 'app.js'
-      - 'index.html'
-      - 'installer.html'
-      - 'styles.css'
-      - 'sw.js'
-      - 'manifest.webmanifest'
-      - '*.png'
-      - 'lib/**'
-      - 'CNAME'
   workflow_dispatch:
 
 permissions:
