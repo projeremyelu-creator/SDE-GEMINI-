@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>SDE Gestion — Soldats de l'Éternel</title>
+<meta name="description" content="Application de gestion du Mouvement Prophético-Apostolique Soldats de l'Éternel : membres, anniversaires, agenda, ressources et annonces.">
+<meta name="theme-color" content="#14112B">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="logo-sde.png">
+<link rel="apple-touch-icon" href="icone-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header class="entete">
+  <div class="marque">
+    <img src="logo-sde.png" alt="Logo SDE" width="44" height="45">
+    <div>
+      <p class="marque-nom" id="nom-court">SDE</p>
+      <p class="marque-sous">Gestion du mouvement</p>
+    </div>
+  </div>
+  <button class="btn-icone" id="btn-installer" hidden aria-label="Installer l'application">⤓ Installer</button>
+</header>
+
+<nav class="onglets" aria-label="Rubriques">
+  <button data-vue="accueil" class="actif"><span aria-hidden="true">⌂</span>Accueil</button>
+  <button data-vue="membres"><span aria-hidden="true">👥</span>Membres</button>
+  <button data-vue="anniversaires"><span aria-hidden="true">🎂</span>Anniversaires</button>
+  <button data-vue="agenda"><span aria-hidden="true">📅</span>Agenda</button>
+  <button data-vue="ressources"><span aria-hidden="true">📚</span>Ressources</button>
+  <button data-vue="annonces"><span aria-hidden="true">📣</span>Annonces</button>
+  <button data-vue="reglages"><span aria-hidden="true">⚙</span>Réglages</button>
+</nav>
+
+<main id="contenu" tabindex="-1"></main>
+
+<footer class="pied">
+  <blockquote>« Ainsi parle le Seigneur, l'Éternel, à ces os : Voici, je vais faire entrer en vous un esprit, et vous vivrez. » <cite>Ézéchiel 37.5</cite></blockquote>
+  <p>Mouvement Prophético-Apostolique Soldats de l'Éternel · <a href="https://mouvement-sde.org" target="_blank" rel="noopener">mouvement-sde.org</a></p>
+</footer>
+
+<dialog id="fenetre">
+  <form method="dialog" id="fenetre-form">
+    <h2 id="fenetre-titre"></h2>
+    <div id="fenetre-corps"></div>
+    <div class="fenetre-actions">
+      <button type="button" class="btn btn-danger" id="fenetre-suppr" hidden>Supprimer</button>
+      <span class="espace"></span>
+      <button type="button" class="btn btn-ghost" id="fenetre-annuler">Annuler</button>
+      <button type="submit" class="btn btn-or" id="fenetre-ok">Enregistrer</button>
+    </div>
+  </form>
+</dialog>
+
+<div id="toast" role="status" aria-live="polite"></div>
+<input type="file" id="fichier-import" accept="application/json,.json" hidden>
+
+<script src="app.js"></script>
+</body>
+</html>
