@@ -53,7 +53,7 @@ with contextlib.ExitStack() as stack:
             checks.append((name,bool(success))); print(("PASS " if success else "FAIL ")+name)
         html = (ROOT / "index.html").read_text(encoding="utf-8")
         worker = (ROOT / "sw.js").read_text(encoding="utf-8")
-        for asset in ["styles.css?v=8", "app.js?v=8"]:
+        for asset in ["styles.css?v=9", "app.js?v=9"]:
             check(f"Ressource versionnée et précachée {asset}", asset in html and asset in worker)
         for w in [320,390,768,1440]:
             ctx,page=new_page(w)
@@ -72,8 +72,14 @@ with contextlib.ExitStack() as stack:
             page.screenshot(path=str(CAPTURES / f"accueil-{w}.png"),full_page=True)
             for section in ["accueil","membres","anniversaires","agenda","prieres","finances","bibliotheque","programmes","annonces","organisation","carte","reglages"]:
                 if BASELINE: page.evaluate("(v)=>location.hash=v",section)
-                elif w < 900: page.locator("#nav-rubrique").select_option(section)
+                elif w < 900:
+                    if section in ["accueil","membres","agenda","finances"]: page.locator(f'#barre-bas button[data-vue="{section}"]').click()
+                    else:
+                        page.locator("#btn-plus").click()
+                        page.locator(f'#panneau-plus button[data-vue="{section}"]').click()
+                        check(f"Panneau Plus refermé après {section} {w}",page.evaluate("!document.querySelector('#panneau-plus').open"))
                 else: page.locator(f'#onglets button[data-vue="{section}"]').click()
+                if not BASELINE: check(f"Rubrique {section} marquée active {w}",page.evaluate("(v)=>location.hash==='#'+v && !!document.querySelector(`[data-vue='${v}'][aria-current='page']`)",section))
                 page.wait_for_timeout(120)
                 check(f"Rubrique {section} sans débordement {w}",page.evaluate("document.documentElement.scrollWidth===innerWidth"))
             if not BASELINE:

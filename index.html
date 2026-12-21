@@ -12,10 +12,11 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="styles.css?v=8">
+<link rel="stylesheet" href="styles.css?v=9">
 </head>
 <body>
 <header class="entete">
+  <a class="skip-link" href="#contenu">Aller au contenu</a>
   <div class="marque">
     <img src="logo-sde.png" alt="Logo SDE" width="44" height="45">
     <div>
@@ -26,9 +27,12 @@
   <div class="entete-droite"><span id="etat"></span><a class="btn-icone aide-installation" href="installer.html">Installation Android</a><button class="btn-icone" id="btn-installer" hidden aria-label="Installer l'application">⤓ Installer</button></div>
 </header>
 
-<a class="skip-link" href="#contenu">Aller au contenu</a>
-<div id="navigation-mobile" class="navigation-mobile" hidden><label for="nav-rubrique">Rubrique</label><select id="nav-rubrique" aria-label="Choisir une rubrique"></select></div>
 <nav class="onglets" id="onglets" aria-label="Rubriques" hidden></nav>
+<nav class="barre-bas" id="barre-bas" aria-label="Rubriques principales" hidden></nav>
+<dialog id="panneau-plus" class="panneau-plus" aria-labelledby="panneau-plus-titre">
+  <div class="panneau-plus-tete"><h2 id="panneau-plus-titre">Toutes les rubriques</h2><button type="button" class="btn btn-ghost btn-sm" id="plus-fermer" aria-label="Fermer">Fermer</button></div>
+  <div id="panneau-plus-liste"></div>
+</dialog>
 
 <main id="contenu" tabindex="-1"></main>
 
@@ -45,7 +49,7 @@
       <button type="button" class="btn btn-danger" id="fenetre-suppr" hidden>Supprimer</button>
       <span class="espace"></span>
       <button type="button" class="btn btn-ghost" id="fenetre-annuler">Annuler</button>
-      <button type="submit" class="btn btn-or" id="fenetre-ok">Enregistrer</button>
+      <button type="submit" class="btn" id="fenetre-ok">Enregistrer</button>
     </div>
   </form>
 </dialog>
@@ -54,6 +58,6 @@
 
 <script src="lib/supabase.js"></script>
 <script src="lib/qrcode.js"></script>
-<script src="app.js?v=8"></script>
+<script src="app.js?v=9"></script>
 </body>
 </html>
