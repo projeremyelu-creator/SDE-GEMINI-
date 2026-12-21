@@ -306,3 +306,14 @@ dl.fiche { grid-template-columns: minmax(0,1fr) minmax(0,1.45fr); }
 }
 @media print { .navigation-mobile, .skip-link { display: none!important; } }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { scroll-behavior: auto!important; transition-duration: 0s!important; } }
+
+/* Import de fichiers et photo de compte */
+.import-local { margin-top: 1rem; padding: .9rem; border: 1px dashed var(--bord); border-radius: 12px; background: var(--ivoire); }
+.import-local input[type=file], #photo-profil { max-width: 100%; padding: .5rem; }
+input[type=file]::file-selector-button { border: 0; border-radius: 7px; background: var(--violet-fonce); color: white; padding: .55rem; margin-right: .5rem; font: inherit; cursor: pointer; }
+.actions-media { display: flex; flex-wrap: wrap; gap: .6rem; margin-top: 1rem; }
+.lecteur-pdf { width:100%; min-height: 55vh; border: 1px solid var(--bord); border-radius: 10px; background: white; }
+.mon-profil-photo { display: flex; align-items: flex-start; gap: 1rem; margin-bottom: 1rem; flex-wrap: wrap; }
+.mon-profil-photo > div { flex: 1 1 240px; min-width: 0; }
+.avatar-profil { width: 90px; height: 90px; border-radius: 50%; object-fit: cover; flex-shrink: 0; font-size: 1.5rem; }
+.avatar-entete { width: 25px; height: 25px; border-radius: 50%; object-fit: cover; vertical-align: middle; margin-right: .4rem; }

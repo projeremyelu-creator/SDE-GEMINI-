@@ -1,6 +1,6 @@
 /* Service worker : l'application s'ouvre même hors connexion (les données viennent de la copie enregistrée). */
-const CACHE = "sde-gestion-v6";
-const FICHIERS = ["./", "index.html", "styles.css?v=6", "app.js?v=6", "lib/supabase.js", "lib/qrcode.js", "manifest.webmanifest", "logo-sde.png", "icone-192.png", "icone-512.png"];
+const CACHE = "sde-gestion-v7";
+const FICHIERS = ["./", "index.html", "styles.css?v=7", "app.js?v=7", "lib/supabase.js", "lib/qrcode.js", "manifest.webmanifest", "logo-sde.png", "icone-192.png", "icone-512.png"];
 
 self.addEventListener("install", (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FICHIERS)).then(() => self.skipWaiting()));
