@@ -7,19 +7,32 @@ BASELINE = "--baseline" in sys.argv
 CAPTURES = ROOT / "captures-recette"
 CAPTURES.mkdir(exist_ok=True)
 mock = r"""
-let user = {id:'test-local'}, profile = {id:'test-local',nom:'Admin Démo',email:'demo@example.invalid',role:location.search.includes('membre')?'membre':'admin',membre_id:'m1'};
+let user = {id:'test-local'}, profile = {id:'test-local',nom:'Admin Démo',email:'demo@example.invalid',role:new URLSearchParams(location.search).has('membre')?'membre':new URLSearchParams(location.search).has('tresorier')?'tresorier':new URLSearchParams(location.search).has('attente')?'attente':'admin',membre_id:'m1'};
 let data={membres:[{id:'m1',nom:'DEMO',prenoms:'Camille',matricule:'SDE-TEST-01',statut:'Membre',anniv:'02-29',annee:2000,lieu_naissance:'Abidjan',actif:true,implantation:'Côte d’Ivoire',fonction:'Responsable de démonstration'},{id:'m2',nom:'EXEMPLE',prenoms:'Alex',matricule:'SDE-TEST-02',statut:'Aspirant·e',anniv:'12-15',actif:true}],profils:[profile],reglages:[{cle:"finances",valeur:{cotisationMensuelle:1000}}],operations:[{id:"o1",membre_id:"m1",sens:"entree",categorie:"Cotisation",montant:500,date:new Date().toISOString().slice(0,10),mois:new Date().toISOString().slice(0,7),libelle:"Cotisation démo"},{id:"o2",membre_id:"m2",sens:"entree",categorie:"Cotisation",montant:1000,date:new Date().toISOString().slice(0,10),mois:new Date().toISOString().slice(0,7),libelle:"Autre contribution"}]};
 
 window.mockCalls=[]; data.ressources=[];
+data.operations.push({id:'eur', sens:'entree', categorie:'Don', montant:25, devise:'EUR', date:new Date().toISOString().slice(0,10)});
+data.programmes=[{id:'p1',nom:'Aleph 12'}];
+data.inscriptions=[{programme_id:'p1',membre_id:'m1',progression:25,statut:'Inscrit'}];
+const datePlus = days => new Date(Date.now() + days*86400000).toISOString().slice(0,10);
+data.evenements=[
+  {id:'e1',programme_id:'p1',titre:'Séance à venir',date:datePlus(2),type:'Réunion'},
+  {id:'e2',programme_id:'p1',titre:'Séance passée',date:datePlus(-2),type:'Réunion'}
+];
+data.presences=[{evenement_id:'e2',membre_id:'m1'}];
 const empty=()=>({data:[],error:null}); const query=(table)=>{let filter=null, change=null, mode=null; const q={
  select(){return q},order(){return q},eq(k,v){filter=[k,v];return q},
  insert(obj){change=obj;mode='insert';return q},
  update(obj){change=obj;mode='update';return q},
  maybeSingle(){return Promise.resolve({data:profile,error:null})},
- single(){let row;if(mode==='insert'){row={id:'r'+(data[table].length+1),...change};data[table].push(row);}else if(mode==='update'){row=table==='profils'?profile:data[table].find(x=>x.id===filter[1]);Object.assign(row,change);} window.mockCalls.push({action:mode,table,change}); return Promise.resolve({data:row,error:null})},
+ single(){if(window.echecRessource && table==='ressources')return Promise.resolve({data:null,error:{message:'Échec simulé'}});let row;if(mode==='insert'){row={id:'r'+(data[table].length+1),...change};data[table].push(row);}else if(mode==='update'){row=table==='profils'?profile:data[table].find(x=>x.id===filter[1]);Object.assign(row,change);} window.mockCalls.push({action:mode,table,change}); return Promise.resolve({data:row,error:null})},
  then(ok){return Promise.resolve({data:data[table]||[],error:null}).then(ok)}};return q};
 const storage=(bucket)=>({createSignedUrls:async()=>empty(),upload:async(path,file,opts)=>{window.mockCalls.push({action:"upload",bucket,path,mime:opts.contentType,size:file.size});return {data:{path},error:null}},createSignedUrl:async(path,seconds,opts)=>({data:{signedUrl:location.origin+"/logo-sde.png?fake="+encodeURIComponent(path)},error:null}),remove:async(paths)=>{window.mockCalls.push({action:"remove",bucket,paths});return {data:[],error:null}}});
-window.supabase={createClient:()=>({from:query,storage:{from:storage},auth:{onAuthStateChange(fn){setTimeout(()=>fn('INITIAL_SESSION',location.search.includes('connecte')?{user}:null),0)},getSession:async()=>({data:{session:{user}}})}})};
+window.supabase={createClient:()=>({from:query,rpc:async(name)=>{
+  if(name==='lire_repertoire_sde') return {data:data.membres.map(m=>m.id===profile.membre_id?m:{id:m.id,nom:m.nom,prenoms:m.prenoms,anniv:m.anniv,actif:m.actif}),error:null};
+  if(name==='lire_prieres_sde') return empty();
+  return empty();
+},storage:{from:storage},auth:{onAuthStateChange(fn){setTimeout(()=>fn('INITIAL_SESSION',location.search.includes('connecte')?{user}:null),0)},getSession:async()=>({data:{session:{user}}})}})};
 """
 class Handler(http.server.SimpleHTTPRequestHandler):
     def __init__(self,*a,**kw): super().__init__(*a,directory=str(ROOT),**kw)
@@ -40,7 +53,7 @@ with contextlib.ExitStack() as stack:
             checks.append((name,bool(success))); print(("PASS " if success else "FAIL ")+name)
         html = (ROOT / "index.html").read_text(encoding="utf-8")
         worker = (ROOT / "sw.js").read_text(encoding="utf-8")
-        for asset in ["styles.css?v=7", "app.js?v=7"]:
+        for asset in ["styles.css?v=8", "app.js?v=8"]:
             check(f"Ressource versionnée et précachée {asset}", asset in html and asset in worker)
         for w in [320,390,768,1440]:
             ctx,page=new_page(w)
@@ -86,17 +99,41 @@ with contextlib.ExitStack() as stack:
             check(f"Carte numérique effectivement dessinée {w}",page.locator("#canvas-carte").evaluate("c=>c.getContext('2d').getImageData(50,50,1,1).data[3]>0"))
             ctx.close()
         if not BASELINE:
+            ctx,page=new_page(390)
+            page.goto(base+"installer.html")
+            telechargement=page.get_by_role("link",name="Télécharger l’APK Android")
+            check("Lien direct APK Android",telechargement.get_attribute("href")=="android/SDE-Gestion-v1.0.0.apk")
+            with page.expect_download() as apk:
+                telechargement.click()
+            check("Octets de l’APK téléchargés",pathlib.Path(apk.value.path()).read_bytes()==(ROOT/"android/SDE-Gestion-v1.0.0.apk").read_bytes())
+            ctx.close()
+            ctx,page=new_page(390); page.goto(base+"?connecte&tresorier#accueil")
+            page.get_by_role("navigation",name="Accès rapides").get_by_role("button",name="Finances").click()
+            check("Soldes séparés par devise",page.get_by_role("heading",name="Bilan EUR").count()==1 and page.get_by_role("heading",name="Bilan FCFA").count()==1)
+            page.get_by_role("button",name="Historique",exact=True).first.click()
+            check("Historique individuel des cotisations",page.get_by_role("dialog",name="Historique des cotisations").count()==1)
+            page.get_by_role("button",name="Fermer",exact=True).click()
+            with page.expect_download() as csv:
+                page.get_by_role("button",name="Exporter "+str(__import__("datetime").date.today().year)+" (CSV)").click()
+            lignes=pathlib.Path(csv.value.path()).read_text(encoding="utf-8-sig")
+            check("CSV financier avec devises ISO",";Devise;" in lignes and ";EUR;" in lignes and ";XOF;" in lignes)
+            ctx.close()
             ctx,page=new_page(390); page.goto(base+"?connecte&membre#finances")
-            page.get_by_role("heading",name="Mes contributions").wait_for()
+            page.get_by_role("heading",name="Mes contributions",exact=True).wait_for()
             check("Contribution personnelle limitée au membre connecté",page.get_by_text("Autre contribution",exact=False).count()==0)
+            check("Données métier exclues du stockage local",page.evaluate("!Object.keys(localStorage).some(k=>/^sde-(cache|profil)-/.test(k))"))
+            page.evaluate("location.hash='programmes'")
+            page.get_by_role("heading",name="ALPHA 12").wait_for()
+            check("Séances et présence personnelles",page.get_by_text("Séance à venir",exact=True).count()==1 and page.get_by_text("Vos présences : 1 / 1 séances pointées.",exact=True).count()==1)
             page.evaluate("location.hash='bibliotheque'")
             page.get_by_role("heading",name="Bibliothèque").wait_for()
             check("Membre normal ne peut pas publier un fichier",page.get_by_role("button",name="+ Nouvelle ressource",exact=True).count()==0)
             page.evaluate("location.hash='reglages'")
             page.locator("#photo-profil").wait_for()
             page.locator("#photo-profil").set_input_files(str(ROOT/"logo-sde.png"))
+            check("Aperçu de la photo locale",page.get_by_role("img",name="Aperçu de la photo choisie").is_visible())
             page.get_by_role("button",name="Enregistrer ma photo").click()
-            page.locator("img.avatar-profil").wait_for()
+            page.locator(".mon-profil-photo > img.avatar-profil").wait_for()
             check("Membre change sa propre photo",page.evaluate("window.mockCalls.some(x=>x.action==='upload' && x.bucket==='avatars-profil' && x.path.startsWith('test-local/')) && window.mockCalls.some(x=>x.table==='profils' && x.change.photo_profil.startsWith('test-local/'))"))
             page.screenshot(path=str(CAPTURES/"profil-390.png"),full_page=True)
             ctx.close()
@@ -110,6 +147,14 @@ with contextlib.ExitStack() as stack:
                 page.get_by_role("button",name="Enregistrer",exact=True).click()
                 page.get_by_text("Démo "+ext,exact=True).wait_for()
                 check("Fichier local "+ext,page.evaluate("(m)=>window.mockCalls.some(x=>x.action==='upload' && x.bucket==='bibliotheque' && x.mime===m)",mime))
+            page.get_by_role("button",name="+ Nouvelle ressource",exact=True).click()
+            page.locator("#x-titre").fill("Enregistrement interrompu")
+            page.locator("#res-fichier").set_input_files({"name":"test.mp3","mimeType":"audio/mpeg","buffer":b"demo"})
+            page.evaluate("window.echecRessource=true")
+            page.get_by_role("button",name="Enregistrer",exact=True).click()
+            page.get_by_text("Enregistrement à confirmer.",exact=False).wait_for()
+            check("Nettoyage du fichier après échec de la fiche",page.evaluate("window.mockCalls.some(x=>x.action==='remove' && x.bucket==='bibliotheque')"))
+            page.get_by_role("button",name="Annuler",exact=True).click()
             page.screenshot(path=str(CAPTURES/"bibliotheque-390.png"),full_page=True)
             page.get_by_role("button",name="▶ Lire / télécharger",exact=True).first.click()
             page.get_by_role("link",name="Télécharger le fichier",exact=True).wait_for()
