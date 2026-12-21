@@ -19,12 +19,16 @@ const DEFAUT = () => ({
   config: {
     nom: "Mouvement Prophético-Apostolique Soldats de l'Éternel",
     nomCourt: "SDE",
-    fondation: "",
+    fondation: "2014-12-31",
+    fondationTexte: "Reçu en vision en décembre 2014",
     indicatif: "225",
     rappelJours: 7,
     messageAnniv: "Joyeux anniversaire, {prenom} ! 🎂\nToute la famille {mouvement} rend grâce à Dieu pour ta vie. Que cette nouvelle année soit remplie de Sa présence, de Sa faveur et de Son feu. 🔥",
     messageFondation: "🔥 Aujourd'hui, le {mouvement} célèbre {annees} ans d'existence !\nGloire à Dieu pour Sa fidélité. « Fils de l'homme, ces os pourront-ils revivre ? » — Ézéchiel 37.3",
-    notifDernier: ""
+    notifDernier: "",
+    codeListe: "",
+    versionListe: "",
+    listeIgnoree: false
   },
   membres: [],
   evenements: [],
@@ -41,7 +45,9 @@ function charger() {
     if (!brut) return DEFAUT();
     const d = JSON.parse(brut);
     const base = DEFAUT();
-    return { ...base, ...d, config: { ...base.config, ...(d.config || {}) } };
+    const r = { ...base, ...d, config: { ...base.config, ...(d.config || {}) } };
+    if (!r.config.fondation) r.config.fondation = base.config.fondation;
+    return r;
   } catch (e) { return DEFAUT(); }
 }
 function sauver() {
@@ -83,6 +89,7 @@ function anniversairesAVenir(jours) {
     .sort((a, b) => a.p.dans - b.p.dans || nomComplet(a.m).localeCompare(nomComplet(b.m)));
 }
 
+const fondTxt = () => D.config.fondationTexte || `Fondé le ${dateFr(D.config.fondation)}`;
 function fondationInfo() {
   const f = D.config.fondation;
   if (!f) return null;
@@ -177,11 +184,11 @@ const VUES = {
       heros = `<h1>Anniversaire du mouvement</h1><p>Indiquez la date de fondation du mouvement pour afficher le compte à rebours et recevoir le rappel chaque année.</p>
         <p style="margin-top:.8rem"><button class="btn btn-or" data-act="aller" data-v="reglages">Indiquer la date de fondation</button></p>`;
     } else if (f.p.dans === 0) {
-      heros = `<p>Aujourd'hui, c'est l'anniversaire du mouvement !</p><p class="grand">${f.annees} ans</p><p>Fondé le ${dateFr(D.config.fondation)}</p>
+      heros = `<p>Aujourd'hui, c'est l'anniversaire du mouvement !</p><p class="grand">${f.annees} ans</p><p>${esc(fondTxt())}</p>
         <p style="margin-top:.8rem;display:flex;gap:.5rem;flex-wrap:wrap"><a class="btn btn-wa" href="${lienWaLibre(messageFondation())}" target="_blank" rel="noopener">Partager sur WhatsApp</a><button class="btn btn-or" data-act="partager-fondation">Partager</button></p>`;
     } else {
       heros = `<p>Anniversaire du mouvement</p><p class="grand compte">${f.p.dans === 1 ? "Demain" : `J − ${f.p.dans}`}</p>
-        <p>${f.annees} ans le ${dateFr(isoJour(f.p.date))} · fondé le ${dateFr(D.config.fondation)}</p>`;
+        <p>${f.annees} ans le ${dateFr(isoJour(f.p.date))} · ${esc(fondTxt())}</p>`;
     }
     const braises = Array.from({ length: 12 }, (_, i) => `<i style="left:${(i * 83) % 100}%;animation-delay:${(i * 0.53).toFixed(2)}s"></i>`).join("");
 
@@ -237,7 +244,7 @@ const VUES = {
             <span class="pastille">${esc(initiales(m))}</span>
             <div class="ligne-corps">
               <p class="ligne-titre">${esc(nomComplet(m))}</p>
-              <p class="ligne-sous">${[m.statut && `<span class="etiquette">${esc(m.statut)}</span>`, m.fonction && esc(m.fonction), m.anniv && `🎂 ${jourMois(m.anniv)}`, m.implantation && esc(m.implantation)].filter(Boolean).join(" · ")}</p>
+              <p class="ligne-sous">${[m.statut && `<span class="etiquette">${esc(m.statut)}</span>`, m.fonction && esc(m.fonction), m.anniv && `🎂 ${jourMois(m.anniv)}${m.annee && Number(m.annee) > 1900 ? " " + m.annee : ""}`, m.lieuNaissance && `né·e à ${esc(m.lieuNaissance)}`, m.implantation && esc(m.implantation)].filter(Boolean).join(" · ")}</p>
             </div>
             <span class="ligne-actions">
               ${m.telephone ? `<a class="btn btn-sm btn-ghost" href="tel:${esc(String(m.telephone).replace(/\s/g, ""))}" aria-label="Appeler">📞</a><a class="btn btn-sm btn-wa" href="${lienWa(m.telephone, "")}" target="_blank" rel="noopener" aria-label="WhatsApp">WA</a>` : ""}
@@ -264,7 +271,7 @@ const VUES = {
       <p class="aide" style="margin-top:-.5rem;margin-bottom:1rem">« Ajouter les rappels à mon agenda » crée un fichier à ouvrir sur le téléphone : chaque anniversaire (et celui du mouvement) revient tous les ans avec une alerte à 8 h, même si l'application est fermée.</p>
       <section class="carte">
         <h2>Anniversaire du mouvement</h2>
-        ${f ? `<ul class="liste"><li class="ligne"><span class="pastille rouge">🔥</span><div class="ligne-corps"><p class="ligne-titre">${f.annees} ans — ${dateFr(isoJour(f.p.date))}</p><p class="ligne-sous">${f.p.dans === 0 ? "C'est aujourd'hui !" : dansTexte(f.p.dans)} · fondé le ${dateFr(D.config.fondation)}</p></div>
+        ${f ? `<ul class="liste"><li class="ligne"><span class="pastille rouge">🔥</span><div class="ligne-corps"><p class="ligne-titre">${f.annees} ans — ${dateFr(isoJour(f.p.date))}</p><p class="ligne-sous">${f.p.dans === 0 ? "C'est aujourd'hui !" : dansTexte(f.p.dans)} · ${esc(fondTxt())}</p></div>
           <span class="ligne-actions"><a class="btn btn-sm btn-wa" href="${lienWaLibre(messageFondation())}" target="_blank" rel="noopener">WhatsApp</a><button class="btn btn-sm btn-ghost" data-act="partager-fondation">Partager</button></span></li></ul>`
           : `<p>Date de fondation non renseignée. <button class="btn btn-sm" data-act="aller" data-v="reglages">La renseigner</button></p>`}
       </section>
@@ -364,6 +371,7 @@ const VUES = {
             <div class="large"><label for="c-nom">Nom officiel</label><input id="c-nom" name="nom" value="${esc(c.nom)}"></div>
             <div><label for="c-court">Sigle</label><input id="c-court" name="nomCourt" value="${esc(c.nomCourt)}"></div>
             <div><label for="c-fond">Date de fondation</label><input id="c-fond" name="fondation" type="date" value="${esc(c.fondation)}"><p class="aide">Sert au rappel annuel de l'anniversaire du mouvement.</p></div>
+            <div><label for="c-ft">Texte sur la fondation</label><input id="c-ft" name="fondationTexte" value="${esc(c.fondationTexte || "")}"></div>
             <div><label for="c-ind">Indicatif téléphonique par défaut</label><input id="c-ind" name="indicatif" inputmode="numeric" value="${esc(c.indicatif)}"><p class="aide">225 pour la Côte d'Ivoire. Ajouté aux numéros écrits sans « + ».</p></div>
             <div><label for="c-jours">Afficher les anniversaires à venir sur</label><select id="c-jours" name="rappelJours">${[3, 7, 14, 30].map((n) => `<option value="${n}" ${Number(c.rappelJours) === n ? "selected" : ""}>${n} jours</option>`).join("")}</select></div>
             <div class="large"><label for="c-ma">Message d'anniversaire</label><textarea id="c-ma" name="messageAnniv">${esc(c.messageAnniv)}</textarea><p class="aide">Mots remplacés automatiquement : {prenom}, {nom}, {mouvement}.</p></div>
@@ -389,6 +397,7 @@ const VUES = {
           <button class="btn btn-ghost" data-act="importer">⬆ Importer un fichier</button>
         </p>
         <p class="aide">L'import accepte les sauvegardes de cette application et l'export « S.D.E. DIGITAL » (membres, événements, annonces).</p>
+        <p class="aide">Liste officielle des membres : ${c.versionListe ? `chargée (mise à jour du ${dateFr(c.versionListe.slice(0, 10))})` : "non chargée"}. <button class="btn btn-sm btn-ghost" data-act="deverrouiller">${c.versionListe ? "Recharger" : "Saisir le code d'accès"}</button></p>
         <p class="aide">Contenu actuel : ${pluriel(D.membres.length, "membre")}, ${pluriel(D.evenements.length, "événement")}, ${pluriel(D.ressources.length, "ressource")}, ${pluriel(D.annonces.length, "annonce")}.</p>
         <p style="margin-top:1rem"><button class="btn btn-danger btn-sm" data-act="tout-effacer">Effacer toutes les données de cet appareil</button></p>
       </section>`;
@@ -434,7 +443,7 @@ const SCHEMAS = {
     titre: (x) => (x ? "Modifier le membre" : "Nouveau membre"), coll: "membres",
     champs: [
       ["prenoms", "Prénoms", "text", { requis: true }], ["nom", "Nom", "text", { requis: true }],
-      ["anniv", "Date d'anniversaire (jour et mois)", "anniv"], ["annee", "Année de naissance (facultatif)", "number"],
+      ["anniv", "Date d'anniversaire (jour et mois)", "anniv"], ["annee", "Année de naissance (facultatif)", "number"], ["lieuNaissance", "Lieu de naissance", "text"],
       ["telephone", "Téléphone / WhatsApp", "tel"], ["email", "E-mail", "email"],
       ["statut", "Statut", "select", { options: STATUTS }], ["fonction", "Fonction", "text"],
       ["implantation", "Implantation", "select", { options: IMPLANTATIONS }], ["pole", "Pôle", "select", { options: POLES }],
@@ -574,7 +583,7 @@ function exporterIcsAnniv() {
   const f = fondationInfo();
   if (f) {
     const fin = new Date(f.p.date); fin.setDate(fin.getDate() + 1);
-    evts.push({ uid: "fondation@sde-gestion", titre: `🔥 Anniversaire du mouvement ${D.config.nomCourt}`, description: `Fondé le ${dateFr(D.config.fondation)}.\n${messageFondation()}`,
+    evts.push({ uid: "fondation@sde-gestion", titre: `🔥 Anniversaire du mouvement ${D.config.nomCourt}`, description: `${fondTxt()}.\n${messageFondation()}`,
       lignes: [`DTSTART;VALUE=DATE:${jourIcs(f.p.date)}`, `DTEND;VALUE=DATE:${jourIcs(fin)}`, "RRULE:FREQ=YEARLY", "TRANSP:TRANSPARENT"], alarme: "-P6DT16H" });
     // Second rappel le jour même
     evts.push({ uid: "fondation-jour@sde-gestion", titre: `🔥 ${D.config.nomCourt} : ${f.annees} ans aujourd'hui`, description: messageFondation(),
@@ -645,7 +654,7 @@ function importerSdeDigital(docs) {
       id: uid(), cree: Date.now(), prenoms: m.prenoms || "", nom: m.nom || "", anniv: /^\d{2}-\d{2}$/.test(m.anniv || "") ? m.anniv : "",
       annee: m.annee ? String(m.annee) : "", telephone: m.telephone || "", email: m.email || "", statut: m.statut || "", fonction: m.fonction || "",
       implantation: implDe(m), pole: m.pole || "", matricule: m.matricule || "", adhesion: m.adhesion || "", eglise: m.eglise || "",
-      quartier: m.quartier || "", notes: [m.notes, m.telephone2 && `Autre numéro : ${m.telephone2}`].filter(Boolean).join("\n"), actif: m.actif !== false
+      quartier: m.quartier || "", lieuNaissance: m.lieuNaissance || "", notes: [m.notes, m.telephone2 && `Autre numéro : ${m.telephone2}`].filter(Boolean).join("\n"), actif: m.actif !== false
     }); nm++;
   }
   const evtCles = new Set(D.evenements.map((e) => e.titre + e.date));
@@ -693,6 +702,67 @@ async function verifierRappels(force) {
   } catch (e) { /* notification non affichable */ }
 }
 
+/* ---------- Liste officielle des membres (chiffrée, code d'accès) ---------- */
+const b64u8 = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
+async function dechiffrer(pack, code) {
+  const enc = new TextEncoder();
+  const base = await crypto.subtle.importKey("raw", enc.encode(code.trim().toUpperCase()), "PBKDF2", false, ["deriveKey"]);
+  const cle = await crypto.subtle.deriveKey({ name: "PBKDF2", salt: b64u8(pack.sel), iterations: pack.iter, hash: "SHA-256" }, base, { name: "AES-GCM", length: 256 }, false, ["decrypt"]);
+  const clair = await crypto.subtle.decrypt({ name: "AES-GCM", iv: b64u8(pack.iv) }, cle, b64u8(pack.donnees));
+  return JSON.parse(new TextDecoder().decode(clair));
+}
+async function lirePack() {
+  try { const r = await fetch("membres.enc.json", { cache: "no-cache" }); if (!r.ok) return null; return await r.json(); }
+  catch (e) { return null; }
+}
+/** Ajoute les nouveaux membres officiels et met à jour ceux qui n'ont pas été modifiés sur cet appareil. */
+function fusionnerOfficiels(liste) {
+  let ajout = 0, maj = 0;
+  const parId = new Map(D.membres.map((m) => [m.id, m]));
+  const matricules = new Set(D.membres.filter((m) => !m.officiel && m.matricule).map((m) => m.matricule));
+  for (const o of liste) {
+    const loc = parId.get(o.id);
+    if (loc) {
+      if (!loc.modifie || loc.modifie <= (loc.recu || 0)) { Object.assign(loc, o, { recu: Date.now() }); delete loc.modifie; maj++; }
+    } else if (!o.matricule || !matricules.has(o.matricule)) { D.membres.push({ ...o, recu: Date.now() }); ajout++; }
+  }
+  return { ajout, maj };
+}
+async function chargerListeOfficielle(forcer) {
+  const pack = await lirePack();
+  if (!pack) { if (forcer) toast("Liste officielle introuvable : une connexion Internet est nécessaire."); return; }
+  if (!forcer && pack.version === D.config.versionListe) return;
+  if (D.config.codeListe) {
+    try { return appliquerListe(await dechiffrer(pack, D.config.codeListe), pack); }
+    catch (e) { D.config.codeListe = ""; sauver(); }
+  }
+  if (!forcer && D.config.listeIgnoree) return;
+  demanderCode(pack);
+}
+function appliquerListe(charge, pack) {
+  const r = fusionnerOfficiels(charge.membres || []);
+  D.config.versionListe = pack.version; D.config.listeIgnoree = false; sauver(); rendre();
+  toast(`Liste des membres chargée : ${pluriel(r.ajout, "membre ajouté", "membres ajoutés")}${r.maj ? `, ${r.maj} à jour` : ""}.`);
+}
+function demanderCode(pack) {
+  const dlg = $("#fenetre"), form = $("#fenetre-form");
+  if (dlg.open) return;
+  $("#fenetre-titre").textContent = "Liste des membres";
+  $("#fenetre-corps").innerHTML = `<p>La liste officielle des membres du ${esc(D.config.nomCourt)} est protégée. Saisissez le <b>code d'accès</b> transmis par la direction du mouvement.</p>
+    <label for="code-acces">Code d'accès</label><input id="code-acces" type="password" autocomplete="off" autocapitalize="characters" required>
+    <p class="aide" id="code-err" role="alert"></p>`;
+  $("#fenetre-suppr").hidden = true; $("#fenetre-ok").textContent = "Déverrouiller"; $("#fenetre-annuler").textContent = "Plus tard";
+  form.onsubmit = async (ev) => {
+    ev.preventDefault();
+    const code = $("#code-acces").value; $("#code-err").textContent = "Vérification…";
+    try { const charge = await dechiffrer(pack, code); D.config.codeListe = code.trim(); dlg.close(); appliquerListe(charge, pack); }
+    catch (e) { $("#code-err").textContent = "Code incorrect. Vérifiez auprès de la direction du mouvement."; }
+  };
+  $("#fenetre-annuler").onclick = () => { D.config.listeIgnoree = true; sauver(); dlg.close(); };
+  dlg.addEventListener("close", () => { $("#fenetre-annuler").textContent = "Annuler"; }, { once: true });
+  dlg.showModal(); $("#code-acces").focus();
+}
+
 /* ---------- Événements de l'interface ---------- */
 document.addEventListener("click", (ev) => {
   const onglet = ev.target.closest(".onglets button"); if (onglet) return aller(onglet.dataset.vue);
@@ -712,7 +782,7 @@ document.addEventListener("click", (ev) => {
     "partager-ann": () => { const a = D.annonces.find((x) => x.id === id); if (a) partager(a.titre, texteAnnonce(a)); },
     "voir-passes": () => { filtres.agenda.passes = true; rendre(); },
     "export-ics-anniv": exporterIcsAnniv, "export-ics-evt": exporterIcsEvt, "export-csv": exporterCsv,
-    exporter, importer: () => $("#fichier-import").click(), notifs: activerNotifs,
+    exporter, importer: () => $("#fichier-import").click(), notifs: activerNotifs, deverrouiller: () => chargerListeOfficielle(true),
     "tout-effacer": () => {
       if (!confirm("Effacer toutes les données de cet appareil ? Faites d'abord une sauvegarde.")) return;
       if (prompt('Tapez EFFACER pour confirmer') !== "EFFACER") return;
@@ -758,3 +828,4 @@ document.addEventListener("visibilitychange", () => { if (!document.hidden) { re
 const depart = location.hash.slice(1);
 aller(VUES[depart] ? depart : "accueil");
 verifierRappels();
+chargerListeOfficielle();
