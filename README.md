@@ -18,7 +18,7 @@ En ligne : https://gestion.mouvement-sde.org (ancienne adresse : https://projere
 | **Prières** | Mur de prières : sujets (anonymes ou non), « Je prie », prières exaucées et témoignages |
 | **Finances** | Cotisations par mois et par membre, relance WhatsApp, offrandes, dîmes, dons, dépenses, moyens de paiement (Espèces, Orange Money, MTN MoMo, Wave…), bilans mensuel et annuel, export CSV. Chaque membre voit ses propres contributions |
 | **Bibliothèque** | Enseignements, livres, audios, vidéos ; lecture dans l'application (YouTube, Google Drive, fichiers audio et vidéo) |
-| **Programmes** | Soldier's Academy, Aleph 12, Love School, IN FIRE : inscriptions, statut et progression |
+| **Programmes** | Soldier's Academy, ALPHA 12, Love School, IN FIRE : inscriptions, statut et progression |
 | **Annonces** | Rédiger une fois, épingler sur l'accueil, diffuser sur WhatsApp |
 | **Organisation** | Pôles et implantations avec leurs responsables, statistiques (implantations, pôles, hommes/femmes, statuts, entrées, présences) |
 | **Ma carte** | Carte de membre numérique avec photo et QR code (matricule), à télécharger ou partager |
@@ -37,7 +37,7 @@ Les données sont en ligne (Supabase, projet « SDE Gestion ») et partagées en
 
 Les adresses des propriétaires du mouvement deviennent administrateur automatiquement après confirmation de l'adresse par e-mail. La sécurité est assurée dans la base (règles d'accès par rôle) : une personne non validée ne voit aucune donnée.
 
-L'application garde sur le téléphone une copie des données pour l'ouverture hors connexion (lecture seule). Elle est effacée à la déconnexion.
+Le mode hors connexion garde les fichiers publics de l’interface. Les données des membres, les contributions, les prières et les profils nécessitent une connexion.
 
 ## Les rappels
 
@@ -49,6 +49,16 @@ L'application garde sur le téléphone une copie des données pour l'ouverture h
 L'application est une PWA : quelques fichiers statiques, sans compilation. Sur le téléphone, ouvrir l'adresse puis « Ajouter à l'écran d'accueil » (ou le bouton « Installer »).
 
 Sur un ordinateur : `python3 -m http.server` dans ce dossier, puis ouvrir http://localhost:8000.
+
+Le portail comporte une [page d’installation Android](https://gestion.mouvement-sde.org/installer.html). Elle propose l’APK existant signé **1.0.0**, qui charge la version web publiée. La version web reste accessible depuis cette page.
+
+## Sauvegarde et restauration
+
+L’export JSON des réglages est un export des données métier. Utilisez le [guide officiel de sauvegarde et restauration Supabase](https://supabase.com/docs/guides/platform/migrating-within-supabase/backup-restore) pour restaurer la base, les profils et les comptes dans un projet de préproduction.
+
+L’outil `scripts/sauvegarder-sde.sh DOSSIER_PRIVE` rassemble les fichiers SQL et les trois espaces de fichiers privés. Sur un poste sécurisé, préparez la CLI Supabase, AWS CLI et un dossier chiffré hors Git. Fournissez `SDE_DB_URL`, `SDE_S3_ENDPOINT`, `SDE_S3_REGION` et `SDE_S3_PROFILE` par votre gestionnaire de secrets. Configurez le profil AWS pour le style d’adresse S3 par chemin. Les droits S3 sont réservés à l’administration hors navigateur. Exécutez la sauvegarde pendant une période sans écritures pour garder la base et les fichiers cohérents.
+
+Avant une restauration, extrayez l’archive dans un dossier privé et vérifiez `sha256sum -c SHA256SUMS`. Dans le projet de préproduction, restaurez d’abord la base selon le guide officiel et recréez les réglages Auth requis. Réimportez les objets des espaces `photos`, `bibliotheque` et `avatars-profil` par l’API Storage, sous les mêmes chemins. Contrôlez les règles d’accès, comparez le nombre de fiches et de fichiers, puis ouvrez un document et une photo avec un compte de test avant toute restauration en production.
 
 ## Fichiers
 
