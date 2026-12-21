@@ -443,7 +443,7 @@ const SCHEMAS = {
     titre: (x) => (x ? "Modifier le membre" : "Nouveau membre"), coll: "membres",
     champs: [
       ["prenoms", "Prénoms", "text", { requis: true }], ["nom", "Nom", "text", { requis: true }],
-      ["anniv", "Date d'anniversaire (jour et mois)", "anniv"], ["annee", "Année de naissance (facultatif)", "number"], ["lieuNaissance", "Lieu de naissance", "text"],
+      ["anniv", "Date d'anniversaire (jour et mois)", "anniv"], ["annee", "Année de naissance (facultatif)", "number"], ["lieuNaissance", "Lieu de naissance", "text"], ["sexe", "Sexe", "select", { options: ["Homme", "Femme"] }],
       ["telephone", "Téléphone / WhatsApp", "tel"], ["email", "E-mail", "email"],
       ["statut", "Statut", "select", { options: STATUTS }], ["fonction", "Fonction", "text"],
       ["implantation", "Implantation", "select", { options: IMPLANTATIONS }], ["pole", "Pôle", "select", { options: POLES }],
@@ -726,7 +726,13 @@ function fusionnerOfficiels(liste) {
       if (!loc.modifie || loc.modifie <= (loc.recu || 0)) { Object.assign(loc, o, { recu: Date.now() }); delete loc.modifie; maj++; }
     } else if (!o.matricule || !matricules.has(o.matricule)) { D.membres.push({ ...o, recu: Date.now() }); ajout++; }
   }
-  return { ajout, maj };
+  // Membres officiels retirés du registre : archivés (jamais supprimés), sauf s'ils ont été modifiés sur cet appareil.
+  const ids = new Set(liste.map((o) => o.id));
+  let archives = 0;
+  for (const m of D.membres) {
+    if (m.officiel && !ids.has(m.id) && m.actif !== false && (!m.modifie || m.modifie <= (m.recu || 0))) { m.actif = false; archives++; }
+  }
+  return { ajout, maj, archives };
 }
 async function chargerListeOfficielle(forcer) {
   const pack = await lirePack();
@@ -742,7 +748,7 @@ async function chargerListeOfficielle(forcer) {
 function appliquerListe(charge, pack) {
   const r = fusionnerOfficiels(charge.membres || []);
   D.config.versionListe = pack.version; D.config.listeIgnoree = false; sauver(); rendre();
-  toast(`Liste des membres chargée : ${pluriel(r.ajout, "membre ajouté", "membres ajoutés")}${r.maj ? `, ${r.maj} à jour` : ""}.`);
+  toast(`Liste des membres chargée : ${pluriel(r.ajout, "membre ajouté", "membres ajoutés")}${r.maj ? `, ${r.maj} à jour` : ""}${r.archives ? `, ${r.archives} archivé${r.archives > 1 ? "s" : ""}` : ""}.`);
 }
 function demanderCode(pack) {
   const dlg = $("#fenetre"), form = $("#fenetre-form");
