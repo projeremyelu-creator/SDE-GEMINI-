@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>SDE Gestion — Soldats de l'Éternel</title>
-<meta name="description" content="Application de gestion du Mouvement Prophético-Apostolique Soldats de l'Éternel : membres, anniversaires, agenda, ressources et annonces.">
+<meta name="description" content="Application de gestion du Mouvement Prophético-Apostolique Soldats de l'Éternel : membres, anniversaires, agenda, présences, finances, prières, bibliothèque, programmes et annonces.">
 <meta name="theme-color" content="#14112B">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="logo-sde.png">
@@ -23,18 +23,10 @@
       <p class="marque-sous">Gestion du mouvement</p>
     </div>
   </div>
-  <button class="btn-icone" id="btn-installer" hidden aria-label="Installer l'application">⤓ Installer</button>
+  <div class="entete-droite"><span id="etat"></span><button class="btn-icone" id="btn-installer" hidden aria-label="Installer l'application">⤓ Installer</button></div>
 </header>
 
-<nav class="onglets" aria-label="Rubriques">
-  <button data-vue="accueil" class="actif"><span aria-hidden="true">⌂</span>Accueil</button>
-  <button data-vue="membres"><span aria-hidden="true">👥</span>Membres</button>
-  <button data-vue="anniversaires"><span aria-hidden="true">🎂</span>Anniversaires</button>
-  <button data-vue="agenda"><span aria-hidden="true">📅</span>Agenda</button>
-  <button data-vue="ressources"><span aria-hidden="true">📚</span>Ressources</button>
-  <button data-vue="annonces"><span aria-hidden="true">📣</span>Annonces</button>
-  <button data-vue="reglages"><span aria-hidden="true">⚙</span>Réglages</button>
-</nav>
+<nav class="onglets" id="onglets" aria-label="Rubriques" hidden></nav>
 
 <main id="contenu" tabindex="-1"></main>
 
@@ -57,8 +49,9 @@
 </dialog>
 
 <div id="toast" role="status" aria-live="polite"></div>
-<input type="file" id="fichier-import" accept="application/json,.json" hidden>
 
+<script src="lib/supabase.js"></script>
+<script src="lib/qrcode.js"></script>
 <script src="app.js"></script>
 </body>
 </html>
