@@ -24,6 +24,18 @@ Elle est indépendante de l'application « MPA SDE » (app.mouvement-sde.org).
 
 ## Les données
 
+### Liste officielle des membres (protégée)
+
+`membres.enc.json` contient la liste officielle des membres, **chiffrée** (AES-GCM 256, clé dérivée du code d'accès par PBKDF2-SHA256, 310 000 itérations). À la première ouverture, l'application demande le **code d'accès** transmis par la direction ; elle charge alors la liste et la garde sur l'appareil. Sans le code, le fichier est illisible, même s'il est public.
+
+Mettre la liste à jour (sur un ordinateur, avec le fichier d'export en clair, **jamais ajouté au dépôt**) :
+
+```
+node outils/chiffrer-membres.mjs SDE-transfert-donnees.json "CODE-D-ACCES"
+```
+
+puis publier le nouveau `membres.enc.json`. Les appareils déjà déverrouillés reçoivent la mise à jour à leur prochaine ouverture ; les fiches modifiées sur un appareil y sont conservées. Pour changer de code, chiffrer avec le nouveau code : chacun devra saisir le nouveau code.
+
 - Tout est enregistré **sur l'appareil** (stockage du navigateur). Aucune donnée n'est envoyée à un serveur.
 - **Sauvegarder** régulièrement (Réglages › Sauvegarder). Le fichier peut être envoyé à un autre responsable, qui l'importe sur son téléphone.
 - **Importer** accepte aussi l'export de l'ancienne application « S.D.E. DIGITAL » (`SDE-transfert-donnees.json`) : membres, événements et annonces sont ajoutés sans doublon.
