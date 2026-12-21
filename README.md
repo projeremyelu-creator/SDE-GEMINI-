@@ -5,7 +5,7 @@ Elle est indépendante de l'application « MPA SDE » (app.mouvement-sde.org).
 
 > « Ainsi parle le Seigneur, l'Éternel, à ces os : Voici, je vais faire entrer en vous un esprit, et vous vivrez. » — Ézéchiel 37.5
 
-En ligne : https://projeremyelu-creator.github.io/SDE-GEMINI-/
+En ligne : https://gestion.mouvement-sde.org (ancienne adresse : https://projeremyelu-creator.github.io/SDE-GEMINI-/, redirigée)
 
 ## Ce qu'elle fait
 
