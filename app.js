@@ -65,6 +65,7 @@ const vide = () => ({ membres: [], evenements: [], presences: [], ressources: []
 
 /* ---------- État ---------- */
 let session = null, profil = null, D = vide(), horsLigne = false, derniereSynchro = 0;
+let photoProfilUrl = "";
 const photos = new Map(); // chemin -> URL signée
 const PREFS_CLE = "sde-prefs";
 function lirePrefs() { try { return JSON.parse(localStorage.getItem(PREFS_CLE) || "{}") || {}; } catch { return {}; } }
@@ -258,7 +259,7 @@ function rendre() {
   $("#navigation-mobile").hidden = !connecte;
   if (connecte) $("#nav-rubrique").value = vue;
   document.body.classList.toggle("connecte", !!connecte);
-  $("#etat").innerHTML = connecte ? `${horsLigne ? '<span class="hors-ligne">Hors ligne</span>' : ""}<button class="btn-icone" data-act="aller" data-v="reglages" title="Mon compte">${esc(profil.nom || profil.email || "Compte")}</button>` : "";
+  $("#etat").innerHTML = connecte ? `${horsLigne ? '<span class="hors-ligne">Hors ligne</span>' : ""}<button class="btn-icone" data-act="aller" data-v="reglages" title="Mon compte">${photoProfilUrl ? `<img class="avatar-entete" src="${esc(photoProfilUrl)}" alt="">` : ""}${esc(profil.nom || profil.email || "Compte")}</button>` : "";
   if (location.hash.startsWith("#fiche/")) { $("#contenu").innerHTML = PAGES.fiche(); return; }
   if (!session) { $("#contenu").innerHTML = PAGES.connexion(); return; }
   if (!profil) { $("#contenu").innerHTML = `<p class="vide">Chargement…</p>`; return; }
@@ -533,21 +534,21 @@ const VUES = {
 
   bibliotheque() {
     const F = filtres.biblio; const q = norm(F.q);
-    const liste = D.ressources.filter((r) => !F.type || r.type === F.type).filter((r) => !q || norm([r.titre, r.auteur, r.categorie, r.description].join(" ")).includes(q));
+    const liste = D.ressources.filter((r) => !F.type || r.type === F.type).filter((r) => !q || norm([r.titre, r.auteur, r.categorie, r.description, r.fichier_nom].join(" ")).includes(q));
     const ico = { Enseignement: "✝", Livre: "📖", Document: "📄", Audio: "🎧", Vidéo: "🎬", Image: "🖼", Lien: "🔗", Chant: "🎵" };
     return `
       <div class="outils"><h1>Bibliothèque</h1>
         <input type="search" id="r-q" placeholder="Rechercher une ressource…" value="${esc(F.q)}" aria-label="Rechercher">
         <select id="r-type" aria-label="Type"><option value="">Tous les types</option>${TYPES_RES.map((t) => `<option ${t === F.type ? "selected" : ""}>${t}</option>`).join("")}</select>
         ${peut("contenu") ? `<button class="btn" data-act="ajout-res">+ Nouvelle ressource</button>` : ""}</div>
-      <p class="aide" style="margin-top:-.5rem;margin-bottom:1rem">Enseignements, livres, audios et vidéos du mouvement. Les vidéos YouTube, les audios et les fichiers Google Drive se lisent directement dans l'application.</p>
+      <p class="aide" style="margin-top:-.5rem;margin-bottom:1rem">Enseignements, livres, audios et vidéos du mouvement. Importez vos fichiers MP3, MP4, WebM, MOV, PDF ou EPUB (50 Mo maximum par fichier) ou ajoutez un lien externe. Les fichiers restent réservés aux comptes validés.</p>
       <section class="carte">${liste.length ? `<ul class="liste">${liste.map((r) => `
         <li class="ligne"><span class="pastille or">${ico[r.type] || "•"}</span>
           <div class="ligne-corps"><p class="ligne-titre">${esc(r.titre)}</p>
-            <p class="ligne-sous">${[`<span class="etiquette or">${esc(r.type)}</span>`, r.auteur && esc(r.auteur), r.categorie && esc(r.categorie)].filter(Boolean).join(" · ")}</p>
+            <p class="ligne-sous">${[`<span class="etiquette or">${esc(r.type)}</span>`, r.auteur && esc(r.auteur), r.categorie && esc(r.categorie), r.fichier && `<span class="etiquette">Fichier local · ${esc(formatTaille(r.fichier_taille))}</span>`].filter(Boolean).join(" · ")}</p>
             ${r.description ? `<p class="ligne-sous">${esc(r.description)}</p>` : ""}</div>
           <span class="ligne-actions">
-            ${r.lien ? `<button class="btn btn-sm btn-or" data-act="lire" data-id="${r.id}">${lecteur(r.lien) ? "▶ Lire" : "Ouvrir"}</button>` : ""}
+            ${r.fichier || r.lien ? `<button class="btn btn-sm btn-or" data-act="lire" data-id="${r.id}">${r.fichier || lecteur(r.lien) ? "▶ Lire / télécharger" : "Ouvrir"}</button>` : ""}
             <button class="btn btn-sm btn-wa" data-act="wa-res" data-id="${r.id}">WA</button>
             ${peut("contenu") ? `<button class="btn btn-sm" data-act="edit-res" data-id="${r.id}">Modifier</button>` : ""}
           </span></li>`).join("")}</ul>` : `<p class="vide">Aucune ressource${q || F.type ? " ne correspond" : " pour le moment"}.</p>`}</section>`;
@@ -635,7 +636,8 @@ const VUES = {
     const ancien = localStorage.getItem("sde-gestion-v1");
     return `<h1>Réglages</h1>
       <section class="carte"><h2>Mon compte</h2>
-        <p>${esc(profil.nom || "")} · ${esc(profil.email)} · <span class="etiquette">${ROLES[role()]}</span></p>
+        <div class="mon-profil-photo">${photoProfilUrl ? `<img class="avatar-profil" src="${esc(photoProfilUrl)}" alt="Ma photo de profil">` : `<span class="pastille avatar-profil" aria-label="Photo de profil non renseignée">${esc((profil.nom || profil.email || "?")[0].toUpperCase())}</span>`}<div><p>${esc(profil.nom || "")} · ${esc(profil.email)} · <span class="etiquette">${ROLES[role()]}</span></p>
+        <form id="form-photo-profil"><label for="photo-profil">Changer ma photo de profil</label><input id="photo-profil" type="file" name="photo" accept="image/jpeg,image/png,image/webp" required><p class="aide">JPEG, PNG ou WebP ; la photo est redimensionnée avant envoi.</p><button class="btn btn-or" type="submit">Enregistrer ma photo</button><p class="aide" id="photo-profil-etat" role="status"></p></form></div></div>
         <p class="aide">Dernière mise à jour des données : ${derniereSynchro ? new Date(derniereSynchro).toLocaleString("fr-FR") : "jamais"}${horsLigne ? " (hors ligne : affichage de la dernière copie)" : ""}.</p>
         <p style="display:flex;gap:.5rem;flex-wrap:wrap"><button class="btn btn-ghost" data-act="synchro">↻ Actualiser</button><button class="btn btn-ghost" data-act="mon-nom">Modifier mon nom</button><button class="btn btn-ghost" data-act="changer-mdp">Changer mon mot de passe</button><button class="btn btn-danger" data-act="deconnexion">Se déconnecter</button></p></section>
       <section class="carte"><h2>Rappels sur ce téléphone</h2>
@@ -703,7 +705,7 @@ function barres(paires, fmt = (n) => n) {
 }
 const texteEvt = (e) => [`📅 ${e.titre}`, `🗓 ${dateFr(e.date)}${e.heure ? " à " + e.heure.slice(0, 5) : ""}`, e.lieu && `📍 ${e.lieu}`, e.description, `— ${C().nom}`].filter(Boolean).join("\n");
 const texteAnnonce = (a) => `📣 ${a.titre}\n\n${a.texte}\n\n— ${C().nom}`;
-const texteRes = (r) => [`📚 ${r.titre}`, r.auteur && `Par ${r.auteur}`, r.description, r.lien, `— ${C().nom}`].filter(Boolean).join("\n");
+const texteRes = (r) => [`📚 ${r.titre}`, r.auteur && `Par ${r.auteur}`, r.description, r.fichier ? location.origin + "/#bibliotheque" : r.lien, `— ${C().nom}`].filter(Boolean).join("\n");
 const structuresDe = (type) => D.structures.filter((s) => s.type === type).sort((a, b) => (a.ordre || 0) - (b.ordre || 0));
 function membresDe(s) {
   const mot = norm(s.nom).replace(/\(.*\)/, "").trim().split(" ")[0];
@@ -817,7 +819,14 @@ function ouvrirForm(sorte, id, init = {}) {
   const S = SCHEMAS[sorte](); const x = id ? D[S.table].find((e) => e.id === id) : null;
   const depart = x || Object.assign(["evt", "ann", "res"].includes(sorte) ? { date: isoJour(aujourdhui()) } : sorte === "membre" ? { statut: "Membre" } : {}, init);
   $("#fenetre-titre").textContent = S.titre(x);
-  $("#fenetre-corps").innerHTML = `<div class="champs">${S.champs.map((c) => champHtml(c, depart[c[0]])).join("")}</div>`;
+  $("#fenetre-corps").innerHTML = `<div class="champs">${S.champs.map((c) => champHtml(c, depart[c[0]])).join("")}</div>${sorte === "res" ? formulaireFichier(depart) : ""}`;
+  if (sorte === "res") {
+    $("#res-fichier").addEventListener("change", () => {
+      const f = $("#res-fichier").files[0]; if (!f) return;
+      try { const info = infoFichier(f); $("#x-type").value = info.type; $("#res-etat").textContent = f.name + " · " + formatTaille(f.size); }
+      catch(e) { $("#res-fichier").value = ""; $("#res-etat").textContent = e.message; }
+    });
+  }
   $("#fenetre-ok").textContent = "Enregistrer"; $("#fenetre-suppr").hidden = !x;
   fenetre(async (form) => {
     const fd = new FormData(form); const obj = {};
@@ -832,11 +841,15 @@ function ouvrirForm(sorte, id, init = {}) {
     if (obj.anniv) { const [m, j] = obj.anniv.split("-").map(Number); if (j > new Date(obj.annee || 2024, m, 0).getDate()) { toast(`Le ${j} ${MOIS[m - 1]} n'existe pas.`); return false; } }
     if (sorte === "op" && obj.categorie === "Cotisation" && !obj.mois) obj.mois = String(obj.date).slice(0, 7);
     if (sorte === "membre") { obj.maj = new Date().toISOString(); obj.maj_par = session.user.id; }
-    await enregistrer(S.table, obj, x && x.id); rendre(); toast("Enregistré.");
+    if (sorte === "res") { if (await enregistrerRessource(obj,x,form) === false) return false; }
+    else await enregistrer(S.table, obj, x && x.id);
+    rendre(); toast("Enregistré.");
   }, x ? async () => {
     if (sorte === "membre") { if (!confirm(`Archiver « ${nomComplet(x)} » ? (la fiche est conservée, décochez « Membre actif » pour la même chose)`)) return false; await enregistrer("membres", { actif: false }, x.id); rendre(); toast("Membre archivé."); return; }
     if (!confirm(`Supprimer définitivement « ${x.titre || x.nom || x.libelle || x.categorie} » ?`)) return false;
-    await supprimer(S.table, x.id); rendre(); toast("Supprimé.");
+    await supprimer(S.table, x.id);
+    if (sorte === "res" && x.fichier) await nettoyerFichier("bibliotheque", [x.fichier]);
+    rendre(); toast("Supprimé.");
   } : null);
   if (sorte === "membre" && x) $("#fenetre-suppr").textContent = "Archiver";
 }
@@ -844,11 +857,13 @@ function ouvrirForm(sorte, id, init = {}) {
 function fenetre(onOk, onSuppr) {
   const dlg = $("#fenetre"), form = $("#fenetre-form");
   $("#fenetre-suppr").textContent = "Supprimer";
+  let enCours = false;
   const occupe = async (fn) => {
+    if (enCours) return; enCours = true;
     const btns = form.querySelectorAll(".fenetre-actions button"); btns.forEach((b) => { b.disabled = true; });
     try { const r = await fn(); if (r !== false) dlg.close(); }
     catch (e) { erreur(e, "Enregistrement"); }
-    finally { btns.forEach((b) => { b.disabled = false; }); }
+    finally { enCours = false; btns.forEach((b) => { b.disabled = false; }); }
   };
   form.onsubmit = (ev) => { ev.preventDefault(); if (!form.reportValidity()) return; occupe(() => onOk(form)); };
   $("#fenetre-suppr").onclick = () => { if (onSuppr) occupe(onSuppr); };
@@ -972,6 +987,7 @@ function inscrits(pid) {
 /* ---------- Bibliothèque : lecteurs ---------- */
 function lecteur(lien) {
   let u; try { u = new URL(lien); } catch (e) { return null; }
+  if (!["http:", "https:"].includes(u.protocol)) return null;
   const yt = u.hostname.includes("youtu.be") ? u.pathname.slice(1) : u.hostname.includes("youtube.com") ? (u.searchParams.get("v") || (u.pathname.match(/\/(embed|shorts|live)\/([\w-]+)/) || [])[2]) : null;
   if (yt && /^[\w-]{6,}$/.test(yt)) return `<iframe class="lecteur" src="https://www.youtube-nocookie.com/embed/${yt}" title="Vidéo" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen></iframe>`;
   const drive = u.hostname === "drive.google.com" && ((u.pathname.match(/\/file\/d\/([\w-]+)/) || [])[1] || u.searchParams.get("id"));
@@ -981,18 +997,121 @@ function lecteur(lien) {
   if (/\.(jpe?g|png|webp|gif)$/i.test(u.pathname)) return `<img class="lecteur-img" src="${esc(lien)}" alt="">`;
   return null;
 }
-function lire(id) {
-  const r = D.ressources.find((x) => x.id === id); if (!r || !r.lien) return;
+async function lire(id) {
+  const r = D.ressources.find((x) => x.id === id); if (!r) return;
+  if (r.fichier) {
+    try {
+      const bucket = sb.storage.from("bibliotheque");
+      const [lecture, dl] = await Promise.all([bucket.createSignedUrl(r.fichier, 3600), bucket.createSignedUrl(r.fichier, 3600, {download:r.fichier_nom || "ressource"})]);
+      if (lecture.error || dl.error) throw lecture.error || dl.error;
+      const url = lecture.data.signedUrl, down = dl.data.signedUrl;
+      fenetreInfo(r.titre, `${lecteurFichier(r.fichier_mime,url)}${r.description ? `<p>${esc(r.description)}</p>` : ""}
+        <div class="actions-media"><a class="btn btn-or" href="${esc(down)}" target="_blank" rel="noopener noreferrer">Télécharger le fichier</a><a class="btn btn-ghost" href="${esc(url)}" target="_blank" rel="noopener noreferrer">Ouvrir le fichier</a></div><p class="aide">Accès temporaire. Rouvrez la ressource pour renouveler le lien.</p>`);
+      $("#fenetre").addEventListener("close", () => { $("#fenetre-corps").innerHTML = ""; }, { once: true });
+    } catch(e) { erreur(e,"Lecture du fichier"); }
+    return;
+  }
+  if (!r.lien || !lienWeb(r.lien)) { toast("Lien non disponible."); return; }
   const l = lecteur(r.lien);
   if (!l) { window.open(r.lien, "_blank", "noopener"); return; }
   fenetreInfo(r.titre, `${l}${r.description ? `<p>${esc(r.description)}</p>` : ""}<p><a href="${esc(r.lien)}" target="_blank" rel="noopener">Ouvrir dans une nouvelle fenêtre</a></p>`);
   $("#fenetre").addEventListener("close", () => { $("#fenetre-corps").innerHTML = ""; }, { once: true });
 }
 
+
+/* ---------- Fichiers locaux privés ---------- */
+const LIMITE_MEDIA = 50_000_000;
+const FORMATS_MEDIA = {
+  mp3:["audio/mpeg","Audio",["audio/mp3","audio/x-mpeg"]],
+  mp4:["video/mp4","Vidéo",[]], webm:["video/webm","Vidéo",[]],
+  mov:["video/quicktime","Vidéo",[]],
+  pdf:["application/pdf","Livre",[]], epub:["application/epub+zip","Livre",["application/zip"]]
+};
+function formatTaille(n) { return n ? (n >= 1e6 ? (n/1e6).toFixed(1)+" Mo" : Math.max(1,Math.round(n/1000))+" Ko") : ""; }
+function infoFichier(f) {
+  const ext = String(f.name || "").split(".").pop().toLowerCase();
+  const spec = FORMATS_MEDIA[ext];
+  if (!spec || !f.size || f.size > LIMITE_MEDIA) throw Error("Choisissez un MP3, MP4, WebM, MOV, PDF ou EPUB non vide de 50 Mo maximum.");
+  if (f.type && f.type !== "application/octet-stream" && f.type !== spec[0] && !spec[2].includes(f.type)) throw Error("Le format du fichier ne correspond pas à son extension.");
+  return {ext,mime:spec[0],type:spec[1]};
+}
+function lienWeb(lien) { try { return ["https:","http:"].includes(new URL(lien).protocol); } catch (_) { return false; } }
+function formulaireFichier(r) {
+  return `<section class="import-local"><h3>Importer un fichier depuis cet appareil</h3>
+    <label for="res-fichier">Document, audio ou vidéo</label>
+    <input id="res-fichier" name="fichier_local" type="file" accept=".mp3,.mp4,.webm,.mov,.pdf,.epub,audio/mpeg,video/mp4,video/webm,video/quicktime,application/pdf,application/epub+zip">
+    <p class="aide">MP3 · MP4 · WebM · MOV · PDF · EPUB — maximum 50 Mo. Le lien externe est facultatif si vous ajoutez un fichier.</p>
+    ${r.fichier ? `<p class="aide">Fichier actuel : ${esc(r.fichier_nom || "document")}</p><label class="case"><input type="checkbox" name="retirer_fichier"> Retirer le fichier joint</label>` : ""}
+    <p id="res-etat" class="aide" role="status"></p></section>`;
+}
+async function nettoyerFichier(bucket, paths) {
+  try { const r = await sb.storage.from(bucket).remove(paths); if (r.error) console.warn("Nettoyage différé",r.error.message); } catch(e) { console.warn("Nettoyage différé"); }
+}
+async function enregistrerRessource(obj,x,form) {
+  if (!peut("contenu") || !session) throw Error("Action réservée aux responsables autorisés.");
+  const input = form.elements.fichier_local, f = input && input.files[0], retirer = !!form.elements.retirer_fichier?.checked;
+  if (obj.lien && !lienWeb(obj.lien)) { $("#res-etat").textContent = "Saisissez un lien HTTP ou HTTPS."; return false; }
+  if (retirer && f) { $("#res-etat").textContent = "Choisissez soit de remplacer le fichier, soit de le retirer."; return false; }
+  let nouveau = null;
+  if (f) {
+    let info; try { info = infoFichier(f); } catch(e) { $("#res-etat").textContent = e.message; return false; }
+    obj.type = info.type;
+    nouveau = `${session.user.id}/${crypto.randomUUID()}.${info.ext}`;
+    $("#res-etat").textContent = "Téléversement en cours… ne fermez pas cette fenêtre.";
+    const up = await sb.storage.from("bibliotheque").upload(nouveau, f, {contentType:info.mime,upsert:false,cacheControl:"3600"});
+    if (up.error) { $("#res-etat").textContent = "Envoi impossible. Vérifiez la connexion ou la limite de stockage."; throw up.error; }
+    Object.assign(obj,{fichier:nouveau,fichier_nom:f.name,fichier_mime:info.mime,fichier_taille:f.size});
+  } else if (retirer) Object.assign(obj,{fichier:null,fichier_nom:null,fichier_mime:null,fichier_taille:null});
+  const ancien = x?.fichier;
+  // Ne supprimez l'ancien objet qu'après confirmation explicite du changement de fiche.
+  const q = x ? sb.from("ressources").update(obj).eq("id",x.id) : sb.from("ressources").insert(obj);
+  const {data,error} = await q.select("id").single();
+  if (error || !data) { $("#res-etat").textContent = "La fiche n’a pas été enregistrée. Réessayez."; throw error || Error("Fiche non enregistrée."); }
+  if (ancien && (nouveau || retirer)) await nettoyerFichier("bibliotheque",[ancien]);
+  await recharger(["ressources"]);
+  return true;
+}
+function lecteurFichier(mime,url) {
+  const s = esc(url);
+  if (mime === "audio/mpeg") return `<audio class="lecteur-audio" controls preload="metadata" src="${s}"></audio>`;
+  if (["video/mp4","video/webm","video/quicktime"].includes(mime)) return `<video class="lecteur" controls playsinline preload="metadata" src="${s}"></video>`;
+  if (mime === "application/pdf") return `<iframe class="lecteur-pdf" title="Livre PDF" src="${s}"></iframe><p class="aide">Si l'aperçu n'est pas disponible sur votre téléphone, utilisez Ouvrir ou Télécharger.</p>`;
+  return '<p class="aide">Téléchargez le livre EPUB pour le lire dans une application compatible.</p>';
+}
+async function actualiserPhotoProfil() {
+  photoProfilUrl = "";
+  if (!profil?.photo_profil || !session || role() === "attente") return;
+  try { const r=await sb.storage.from("avatars-profil").createSignedUrl(profil.photo_profil,3600); if (!r.error) photoProfilUrl=r.data.signedUrl; } catch (_) {}
+}
+async function changerPhotoProfil(file) {
+  if (!session || !profil || role() === "attente") throw Error("Compte non validé.");
+  if (!["image/jpeg","image/png","image/webp"].includes(file.type) || !file.size || file.size > 15_000_000) throw Error("Choisissez une photo JPEG, PNG ou WebP de 15 Mo maximum.");
+  const id = session.user.id, ancien = profil.photo_profil;
+  const img = await createImageBitmap(file);
+  let blob;
+  try {
+    const ratio=Math.min(1,800/Math.max(img.width,img.height)), cv=document.createElement("canvas");
+    cv.width=Math.max(1,Math.round(img.width*ratio)); cv.height=Math.max(1,Math.round(img.height*ratio));
+    const ctx=cv.getContext("2d");ctx.fillStyle="#fff";ctx.fillRect(0,0,cv.width,cv.height);ctx.drawImage(img,0,0,cv.width,cv.height);
+    blob=await new Promise(ok=>cv.toBlob(ok,"image/jpeg",.86));
+  } finally { img.close?.(); }
+  if (!blob || blob.size>3145728) throw Error("Impossible de préparer la photo.");
+  const chemin=`${id}/${crypto.randomUUID()}.jpg`;
+  const up=await sb.storage.from("avatars-profil").upload(chemin,blob,{contentType:"image/jpeg",upsert:false,cacheControl:"3600"});
+  if(up.error) throw up.error;
+  if (!session || session.user.id!==id) throw Error("Session modifiée pendant l'envoi.");
+  const r=await sb.from("profils").update({photo_profil:chemin}).eq("id",id).select("photo_profil").single();
+  if(r.error || !r.data || r.data.photo_profil!==chemin) throw r.error || Error("Photo non enregistrée.");
+  profil={...profil,photo_profil:chemin};
+  try{localStorage.setItem("sde-profil-"+id,JSON.stringify(profil));}catch(_){}
+  await actualiserPhotoProfil();
+  if(ancien && ancien.startsWith(id+"/")) await nettoyerFichier("avatars-profil",[ancien]);
+}
+
 /* ---------- Images : affiche d'anniversaire et carte de membre ---------- */
 let logoImg = null;
 async function chargerLogo() { if (logoImg) return logoImg; logoImg = await createImageBitmap(await (await fetch("logo-sde.png")).blob()); return logoImg; }
-async function chargerPhotoBitmap(m) { const u = urlPhoto(m); if (!u) return null; try { return await createImageBitmap(await (await fetch(u)).blob()); } catch (e) { return null; } }
+async function chargerPhotoBitmap(m) { const u = m && profil && m.id === profil.membre_id && photoProfilUrl ? photoProfilUrl : urlPhoto(m); if (!u) return null; try { return await createImageBitmap(await (await fetch(u)).blob()); } catch (e) { return null; } }
 async function polices() { try { await Promise.all([document.fonts.load('700 80px "Cormorant Garamond"'), document.fonts.load('600 40px "Cormorant Garamond"')]); } catch (e) { /* police de secours */ } }
 function lignes(ctx, texte, largeur) {
   const mots = String(texte).split(/\s+/); const out = []; let l = "";
@@ -1196,9 +1315,10 @@ async function verifierRappels(force) {
 async function chargerProfil() {
   const { data, error } = await sb.from("profils").select("*").eq("id", session.user.id).maybeSingle();
   if (error) throw error; profil = data;
+  await actualiserPhotoProfil();
 }
 async function demarrerSession(s) {
-  session = s; profil = null;
+  session = s; profil = null; photoProfilUrl = "";
   if (!session) { D = vide(); derniereSynchro = 0; horsLigne = false; photos.clear(); rendre(); return; }
   D = vide(); derniereSynchro = 0; horsLigne = false; photos.clear();
   const enCache = lireCache();
@@ -1328,6 +1448,15 @@ document.addEventListener("change", (ev) => {
 document.addEventListener("submit", async (ev) => {
   const f = ev.target;
   if (f.id === "form-auth") { ev.preventDefault(); return soumettreAuth(f); }
+  if (f.id === "form-photo-profil") {
+    ev.preventDefault(); const b = f.querySelector("button[type=submit]"); if (b.disabled) return;
+    const file = f.elements.photo.files[0]; if (!file) return;
+    b.disabled = true; $("#photo-profil-etat").textContent = "Envoi de votre photo…";
+    try { await changerPhotoProfil(file); rendre(); toast("Photo de profil enregistrée."); }
+    catch(e) { if (f.isConnected) $("#photo-profil-etat").textContent = e.message || "Envoi impossible. Réessayez."; erreur(e,"Photo de profil"); }
+    finally { b.disabled = false; }
+    return;
+  }
   if (f.id === "form-fiche") {
     ev.preventDefault(); const e = f.elements; const msg = $("#fiche-msg");
     const anniv = e.j.value && e.m.value ? `${pad(e.m.value)}-${pad(e.j.value)}` : "";
