@@ -332,7 +332,9 @@ function rendre() {
     return;
   }
   if (!profil) {
-    $("#contenu").innerHTML = derniereSynchro ? PAGES.attente() : `<p class="vide">Chargement…</p>`;
+    $("#contenu").innerHTML = derniereSynchro
+      ? `<section class="carte auth"><h1>Profil introuvable</h1><p>Vérifiez votre accès auprès d’un responsable.</p><button class="btn" data-act="synchro">Réessayer</button><button class="btn btn-ghost" data-act="deconnexion">Se déconnecter</button></section>`
+      : `<p class="vide">Chargement…</p>`;
     return;
   }
   if (role() === "attente") { $("#contenu").innerHTML = PAGES.attente(); return; }
