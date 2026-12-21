@@ -53,7 +53,7 @@ with contextlib.ExitStack() as stack:
             checks.append((name,bool(success))); print(("PASS " if success else "FAIL ")+name)
         html = (ROOT / "index.html").read_text(encoding="utf-8")
         worker = (ROOT / "sw.js").read_text(encoding="utf-8")
-        for asset in ["styles.css?v=9", "app.js?v=9"]:
+        for asset in ["styles.css?v=10", "app.js?v=10"]:
             check(f"Ressource versionnée et précachée {asset}", asset in html and asset in worker)
         for w in [320,390,768,1440]:
             ctx,page=new_page(w)
@@ -114,7 +114,7 @@ with contextlib.ExitStack() as stack:
             check("Octets de l’APK téléchargés",pathlib.Path(apk.value.path()).read_bytes()==(ROOT/"android/SDE-Gestion-v1.0.0.apk").read_bytes())
             ctx.close()
             ctx,page=new_page(390); page.goto(base+"?connecte&tresorier#accueil")
-            page.get_by_role("navigation",name="Accès rapides").get_by_role("button",name="Finances").click()
+            page.locator('#barre-bas button[data-vue="finances"]').click()
             check("Soldes séparés par devise",page.get_by_role("heading",name="Bilan EUR").count()==1 and page.get_by_role("heading",name="Bilan FCFA").count()==1)
             page.get_by_role("button",name="Historique",exact=True).first.click()
             check("Historique individuel des cotisations",page.get_by_role("dialog",name="Historique des cotisations").count()==1)

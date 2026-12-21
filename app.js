@@ -331,7 +331,7 @@ const GROUPES = [
 /** Barre du bas sur téléphone : quatre rubriques fréquentes + « Plus ». */
 const BARRE_BAS = ["accueil", "membres", "agenda", "finances"];
 let vue = "accueil";
-const filtres = { membres: { q: "", statut: "", implantation: "", completude: "", archives: false }, biblio: { q: "", type: "" }, agenda: { passes: false }, finances: { mois: isoMois(new Date()) } };
+const filtres = { membres: { q: "", statut: "", implantation: "", completude: "", archives: false }, biblio: { q: "", type: "" }, agenda: { passes: false }, finances: { mois: isoMois(new Date()) }, reglages: { onglet: "compte" } };
 
 function construireOnglets() {
   const bouton = (v, cls = "") => `<button type="button" data-vue="${v}" class="${cls}${v === vue ? " actif" : ""}" ${v === vue ? 'aria-current="page"' : ""}>${icone(v)}<span>${titreVue(v)}</span></button>`;
@@ -489,9 +489,15 @@ const VUES = {
     const [ref, verset] = versetDuJour();
     const epinglees = D.annonces.filter((a) => a.epingle);
     const enAttente = peut("admin") ? D.profils.filter(p => p.role === "attente").length : 0;
-    const raccourcis = peut("admin") ? ["reglages", "finances", "membres", "agenda"]
-      : peut("finances") ? ["finances", "agenda", "carte", "reglages"]
-      : ["carte", "agenda", "bibliotheque", "reglages"];
+    const evtJour = D.evenements.filter((e) => e.date === iso).sort(triEvt)[0];
+    const actionsJour = [
+      peut("agenda") && evtJour ? `<button class="btn" data-act="pointer" data-id="${evtJour.id}">${icone("agenda")} Pointer « ${esc(evtJour.titre)} »</button>` : "",
+      peut("agenda") && !evtJour ? `<button class="btn btn-ghost" data-act="ajout-evt">${icone("agenda")} Nouvel événement</button>` : "",
+      peut("finances") ? `<button class="btn btn-ghost" data-act="ajout-op" data-v="entree">${icone("finances")} Enregistrer une entrée</button>` : "",
+      peut("membres") ? `<button class="btn btn-ghost" data-act="ajout-membre">${icone("membres")} Nouveau membre</button>` : "",
+      `<button class="btn btn-ghost" data-act="aller" data-v="prieres">${icone("prieres")} Déposer un sujet de prière</button>`,
+      `<button class="btn btn-ghost" data-act="aller" data-v="carte">${icone("carte")} Ma carte de membre</button>`
+    ].filter(Boolean).slice(0, 4);
     const prieresOuvertes = D.prieres.filter((p) => !p.exaucee).length;
     let heros;
     if (!f) heros = `<h2>Anniversaire du mouvement</h2><p>Date de fondation non renseignée.</p>`;
@@ -503,14 +509,9 @@ const VUES = {
     const nbEvtAVenir = D.evenements.filter((e) => e.date >= iso).length;
     return `
       <h1 class="sr-only">Accueil</h1>
-      <nav class="accueil-raccourcis" aria-label="Accès rapides">
-        ${raccourcis.map(v => {
-          const libelle = v === "reglages" ? (peut("admin") ? "Comptes et profil" : "Mon profil") : titreVue(v);
-          return `<button class="btn btn-ghost" data-act="aller" data-v="${v}">${icone(v)} ${libelle}</button>`;
-        }).join("")}
-      </nav>
+      <div class="accueil-raccourcis" role="group" aria-label="Actions rapides">${actionsJour.join("")}</div>
       <section class="heros"><div class="braises" aria-hidden="true">${braises}</div>${heros}</section>
-      ${enAttente ? `<section class="carte alerte"><h2>👤 ${pluriel(enAttente, "demande", "demandes")} d'accès</h2><p>Des personnes attendent que vous validiez leur compte.</p><button class="btn btn-sm" data-act="aller" data-v="reglages">Voir les demandes</button></section>` : ""}
+      ${enAttente ? `<section class="carte alerte"><h2>👤 ${pluriel(enAttente, "demande", "demandes")} d'accès</h2><p>Des personnes attendent que vous validiez leur compte.</p><button class="btn btn-sm" data-act="aller" data-v="reglages" data-onglet="comptes">Voir les demandes</button></section>` : ""}
       ${auj.length ? `<section class="carte alerte"><h2>🎂 Anniversaire${auj.length > 1 ? "s" : ""} aujourd'hui</h2><ul class="liste">${auj.map(ligneAnniv).join("")}</ul></section>` : ""}
       <section class="carte verset"><p class="verset-titre">Verset du jour</p><blockquote>« ${esc(verset)} »</blockquote><p class="verset-ref">${esc(ref)} <small>(Louis Segond 1910)</small> <button class="btn btn-sm btn-ghost" data-act="partager-verset">Partager</button></p></section>
       <div class="grille" style="margin:1rem 0">
@@ -573,7 +574,9 @@ const VUES = {
           <span class="ligne-actions"><a class="btn btn-sm btn-wa" href="${lienWaLibre(messageFondation())}" target="_blank" rel="noopener">WhatsApp</a></span></li></ul>` : `<p>Date de fondation non renseignée.</p>`}</section>
       <section class="carte"><h2>Les 30 prochains jours</h2>${prochains.length ? `<ul class="liste">${prochains.map(ligneAnniv).join("")}</ul>` : `<p class="vide">Aucun anniversaire dans les 30 prochains jours.</p>`}</section>
       <section class="carte"><h2>Calendrier de l'année</h2>
-        ${ordre.map((mo) => `<p class="mois-titre">${mo.nom[0].toUpperCase() + mo.nom.slice(1)} <small class="aide">· ${pluriel(mo.liste.length, "anniversaire")}</small></p>
+        <ol class="annee-apercu" aria-label="Nombre d'anniversaires par mois">${ordre.map((mo) => `<li class="${mo.liste.length ? "plein" : ""}"><span>${MOIS_COURT[MOIS.indexOf(mo.nom)]}</span><b>${mo.liste.length}</b></li>`).join("")}</ol>
+        ${avecDate.length ? "" : `<p class="vide">Aucune date d'anniversaire enregistrée pour l'instant.</p>`}
+        ${ordre.filter((mo) => mo.liste.length).map((mo) => `<p class="mois-titre">${mo.nom[0].toUpperCase() + mo.nom.slice(1)} <small class="aide">· ${pluriel(mo.liste.length, "anniversaire")}</small></p>
           ${mo.liste.length ? `<ul class="liste">${mo.liste.map((m) => `<li class="ligne"><span class="date-bloc"><b>${Number(m.anniv.slice(3))}</b><small>${MOIS_COURT[Number(m.anniv.slice(0, 2)) - 1]}</small></span><div class="ligne-corps"><p class="ligne-titre">${esc(nomComplet(m))}</p><p class="ligne-sous">${esc(m.fonction || m.statut || "")}</p></div><span class="ligne-actions"><button class="btn btn-sm btn-ghost" data-act="affiche" data-id="${m.id}">Affiche</button>${m.telephone ? `<a class="btn btn-sm btn-wa" href="${lienWa(m.telephone, messageAnniv(m))}" target="_blank" rel="noopener">Vœux</a>` : ""}</span></li>`).join("")}</ul>` : ""}`).join("")}
       </section>
       ${sansDate.length ? `<section class="carte"><h2>Date d'anniversaire manquante</h2><p class="aide">${peut("membres") ? "Envoyez à chacun un lien « Complète ta fiche » : il remplit lui-même sa date et son lieu de naissance." : "Ces fiches doivent être complétées par un responsable."}</p>
@@ -793,23 +796,27 @@ const VUES = {
       <div class="ligne-corps"><p class="ligne-titre">${esc(p.nom || "(sans nom)")}</p><p class="ligne-sous">${esc(p.email)} · <span class="etiquette">${ROLES[p.role] || p.role}</span>${p.membre_id ? ` · fiche : ${esc(nomComplet(membre(p.membre_id)))}` : " · aucune fiche liée"}</p></div>
       ${peut("admin") ? `<span class="ligne-actions"><button class="btn btn-sm ${p.role === "attente" ? "" : "btn-ghost"}" data-act="gerer-compte" data-id="${p.id}">${p.role === "attente" ? "Valider" : "Modifier"}</button></span>` : ""}</li>`;
     const ancien = localStorage.getItem("sde-gestion-v1");
+    const onglets = [["compte", "Mon compte"], ["rappels", "Rappels"], ...(peut("voirComptes") ? [["comptes", enAttente.length ? `Comptes (${enAttente.length})` : "Comptes"]] : []), ...(peut("admin") ? [["mouvement", "Mouvement"]] : [])];
+    let ong = filtres.reglages.onglet; if (!onglets.some(([k]) => k === ong)) ong = "compte";
+    const cache = (k) => ong === k ? "" : " hidden";
     return `<h1>Réglages</h1>
-      <section class="carte"><h2>Mon compte</h2>
+      <div class="sous-onglets" role="group" aria-label="Parties des réglages">${onglets.map(([k, l]) => `<button type="button" class="${k === ong ? "actif" : ""}" data-act="onglet-reglages" data-v="${k}" aria-pressed="${k === ong}">${l}</button>`).join("")}</div>
+      <section class="carte"${cache("compte")}><h2>Mon compte</h2>
         <div class="mon-profil-photo">${photoProfilUrl ? `<img class="avatar-profil" src="${esc(photoProfilUrl)}" alt="Ma photo de profil">` : `<span class="pastille avatar-profil" aria-label="Photo de profil non renseignée">${esc((profil.nom || profil.email || "?")[0].toUpperCase())}</span>`}<div><p>${esc(profil.nom || "")} · ${esc(profil.email)} · <span class="etiquette">${ROLES[role()]}</span></p>
-        <form id="form-photo-profil"><label for="photo-profil">Changer ma photo de profil</label><input id="photo-profil" type="file" name="photo" accept="image/jpeg,image/png,image/webp" required><p class="aide">JPEG, PNG ou WebP, 15 Mo maximum. Vérifiez l’aperçu avant d’enregistrer.</p><img id="photo-profil-apercu" class="avatar-profil" alt="Aperçu de la photo choisie" hidden><progress id="photo-profil-progression" aria-label="Envoi de la photo" hidden></progress><button class="btn btn-or" type="submit">Enregistrer ma photo</button><p class="aide" id="photo-profil-etat" role="status"></p></form></div></div>
+        <form id="form-photo-profil"><label for="photo-profil">Changer ma photo de profil</label><input id="photo-profil" type="file" name="photo" accept="image/jpeg,image/png,image/webp" required><p class="aide">JPEG, PNG ou WebP, 15 Mo maximum. Vérifiez l’aperçu avant d’enregistrer.</p><img id="photo-profil-apercu" class="avatar-profil" alt="Aperçu de la photo choisie" hidden><progress id="photo-profil-progression" aria-label="Envoi de la photo" hidden></progress><button class="btn" type="submit">Enregistrer ma photo</button><p class="aide" id="photo-profil-etat" role="status"></p></form></div></div>
         <p><a class="btn btn-ghost" href="installer.html">Installation Android</a></p>
         <p class="aide">Dernière mise à jour des données : ${derniereSynchro ? new Date(derniereSynchro).toLocaleString("fr-FR") : "jamais"}${horsLigne ? " (connexion indisponible)" : ""}.</p>
         <p style="display:flex;gap:.5rem;flex-wrap:wrap"><button class="btn btn-ghost" data-act="synchro">↻ Actualiser</button><button class="btn btn-ghost" data-act="mon-nom">Modifier mon nom</button><button class="btn btn-ghost" data-act="changer-mdp">Changer mon mot de passe</button><button class="btn btn-danger" data-act="deconnexion">Se déconnecter</button></p></section>
-      <section class="carte"><h2>Rappels sur ce téléphone</h2>
+      <section class="carte"${cache("rappels")}><h2>Rappels sur ce téléphone</h2>
         <ol><li><b>Agenda du téléphone</b> (recommandé) : les rappels sonnent même quand l'application est fermée.</li><li><b>Notifications</b> : un rappel des anniversaires et événements du jour à l'ouverture de l'application.</li></ol>
         <label for="pref-jours">Afficher les anniversaires à venir sur</label><select id="pref-jours" style="max-width:14rem">${[3, 7, 14, 30].map((n) => `<option value="${n}" ${Number(prefs.rappelJours) === n ? "selected" : ""}>${n} jours</option>`).join("")}</select>
         <p style="display:flex;gap:.5rem;flex-wrap:wrap;margin-top:.8rem"><button class="btn btn-or" data-act="export-ics-anniv">📅 Rappels d'anniversaires (agenda)</button><button class="btn btn-ghost" data-act="notifs">🔔 Activer les notifications</button></p></section>
-      ${peut("voirComptes") ? `<section class="carte"><h2>Comptes</h2>
+      ${peut("voirComptes") ? `<section class="carte"${cache("comptes")}><h2>Comptes</h2>
         ${enAttente.length ? `<h3>Demandes en attente (${enAttente.length})</h3><ul class="liste">${enAttente.map(ligneCompte).join("")}</ul>` : `<p class="aide">Aucune demande en attente.</p>`}
         <h3 style="margin-top:1rem">Comptes actifs (${autres.length})</h3><ul class="liste">${autres.map(ligneCompte).join("")}</ul>
         <p class="aide">Rôles : <b>Administrateur</b> (tout), <b>Responsable</b> (membres, agenda, présences, contenus), <b>Trésorier</b> (finances), <b>Membre</b> (consultation, prières, sa carte).</p></section>` : ""}
       ${peut("admin") ? `
-      <section class="carte"><h2>Le mouvement</h2><form id="form-mouvement"><div class="champs">
+      <section class="carte"${cache("mouvement")}><h2>Le mouvement</h2><form id="form-mouvement"><div class="champs">
         <div class="large"><label for="c-nom">Nom officiel</label><input id="c-nom" name="nom" value="${esc(c.nom)}"></div>
         <div><label for="c-court">Sigle</label><input id="c-court" name="nomCourt" value="${esc(c.nomCourt)}"></div>
         <div><label for="c-fond">Date retenue pour l'anniversaire</label><input id="c-fond" name="fondation" type="date" value="${esc(c.fondation)}"></div>
@@ -823,7 +830,7 @@ const VUES = {
         <div><label for="f-cot">Cotisation mensuelle attendue (FCFA)</label><input id="f-cot" name="f_cotisation" type="number" min="0" step="any" value="${esc(fin.cotisationMensuelle || 0)}"></div>
         <div class="large"><label for="f-moy">Moyens de paiement (séparés par des virgules)</label><input id="f-moy" name="f_moyens" value="${esc((fin.moyens || []).join(", "))}"></div>
       </div><p style="margin-top:1rem"><button class="btn" type="submit">Enregistrer les réglages</button></p></form></section>
-      <section class="carte"><h2>Sauvegarde</h2><p>Les données sont enregistrées en ligne et partagées entre tous les téléphones. Cet export contient les données métier visibles au moment du téléchargement. La sauvegarde technique de la base, des comptes et des fichiers se gère séparément.</p>
+      <section class="carte"${cache("mouvement")}><h2>Sauvegarde</h2><p>Les données sont enregistrées en ligne et partagées entre tous les téléphones. Cet export contient les données métier visibles au moment du téléchargement. La sauvegarde technique de la base, des comptes et des fichiers se gère séparément.</p>
         <p style="display:flex;gap:.5rem;flex-wrap:wrap"><button class="btn" data-act="exporter">⬇ Exporter les données (JSON)</button>
         ${ancien ? `<button class="btn btn-ghost" data-act="importer-ancien">⬆ Reprendre les données de l'ancienne version (cet appareil)</button>` : ""}</p></section>` : ""}`;
   }
@@ -1591,7 +1598,8 @@ document.addEventListener("click", async (ev) => {
   if (el.tagName === "LI" && ev.target.closest("a, button") && !ev.target.closest("a, button").dataset.act) return;
   const id = el.dataset.id;
   const A = {
-    aller: () => { if ($("#fenetre").open) $("#fenetre").close(); aller(el.dataset.v); },
+    aller: () => { if ($("#fenetre").open) $("#fenetre").close(); if (el.dataset.onglet) filtres.reglages.onglet = el.dataset.onglet; aller(el.dataset.v); },
+    "onglet-reglages": () => { filtres.reglages.onglet = el.dataset.v; rendre(); $(`[data-act="onglet-reglages"][data-v="${el.dataset.v}"]`)?.focus(); },
     "auth-mode": () => { modeAuth = el.dataset.v; rendre(); },
     "toggle-mdp": () => {
       const input = $("#a-mdp"); if (!input) return;
