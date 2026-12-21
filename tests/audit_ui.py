@@ -133,7 +133,7 @@ with contextlib.ExitStack() as stack:
             page.locator("#photo-profil").set_input_files(str(ROOT/"logo-sde.png"))
             check("Aperçu de la photo locale",page.get_by_role("img",name="Aperçu de la photo choisie").is_visible())
             page.get_by_role("button",name="Enregistrer ma photo").click()
-            page.locator("img.avatar-profil").wait_for()
+            page.locator(".mon-profil-photo > img.avatar-profil").wait_for()
             check("Membre change sa propre photo",page.evaluate("window.mockCalls.some(x=>x.action==='upload' && x.bucket==='avatars-profil' && x.path.startsWith('test-local/')) && window.mockCalls.some(x=>x.table==='profils' && x.change.photo_profil.startsWith('test-local/'))"))
             page.screenshot(path=str(CAPTURES/"profil-390.png"),full_page=True)
             ctx.close()
