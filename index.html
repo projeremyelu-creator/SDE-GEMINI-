@@ -2,6 +2,8 @@
 <html lang="fr">
 <head>
 <meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob: https:; media-src 'self' blob: https:; connect-src 'self' https://genloyvicykfjcvephxw.supabase.co wss://genloyvicykfjcvephxw.supabase.co; frame-src blob: https://genloyvicykfjcvephxw.supabase.co https://www.youtube-nocookie.com https://drive.google.com; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>SDE Gestion — Soldats de l'Éternel</title>
 <meta name="description" content="Application de gestion du Mouvement Prophético-Apostolique Soldats de l'Éternel : membres, anniversaires, agenda, présences, finances, prières, bibliothèque, programmes et annonces.">
@@ -11,11 +13,12 @@
 <link rel="apple-touch-icon" href="icone-192.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="styles.css?v=7">
+<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700&family=Cormorant+Garamond:wght@600;700&family=Montserrat:wght@400;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css?v=10">
 </head>
 <body>
 <header class="entete">
+  <a class="skip-link" href="#contenu">Aller au contenu</a>
   <div class="marque">
     <img src="logo-sde.png" alt="Logo SDE" width="44" height="45">
     <div>
@@ -23,12 +26,15 @@
       <p class="marque-sous">Gestion du mouvement</p>
     </div>
   </div>
-  <div class="entete-droite"><span id="etat"></span><button class="btn-icone" id="btn-installer" hidden aria-label="Installer l'application">⤓ Installer</button></div>
+  <div class="entete-droite"><span id="etat"></span><a class="btn-icone aide-installation" href="installer.html">Installation Android</a><button class="btn-icone" id="btn-installer" hidden aria-label="Installer l'application">⤓ Installer</button></div>
 </header>
 
-<a class="skip-link" href="#contenu">Aller au contenu</a>
-<div id="navigation-mobile" class="navigation-mobile" hidden><label for="nav-rubrique">Rubrique</label><select id="nav-rubrique" aria-label="Choisir une rubrique"></select></div>
 <nav class="onglets" id="onglets" aria-label="Rubriques" hidden></nav>
+<nav class="barre-bas" id="barre-bas" aria-label="Rubriques principales" hidden></nav>
+<dialog id="panneau-plus" class="panneau-plus" aria-labelledby="panneau-plus-titre">
+  <div class="panneau-plus-tete"><h2 id="panneau-plus-titre">Toutes les rubriques</h2><button type="button" class="btn btn-ghost btn-sm" id="plus-fermer" aria-label="Fermer">Fermer</button></div>
+  <div id="panneau-plus-liste"></div>
+</dialog>
 
 <main id="contenu" tabindex="-1"></main>
 
@@ -45,7 +51,7 @@
       <button type="button" class="btn btn-danger" id="fenetre-suppr" hidden>Supprimer</button>
       <span class="espace"></span>
       <button type="button" class="btn btn-ghost" id="fenetre-annuler">Annuler</button>
-      <button type="submit" class="btn btn-or" id="fenetre-ok">Enregistrer</button>
+      <button type="submit" class="btn" id="fenetre-ok">Enregistrer</button>
     </div>
   </form>
 </dialog>
@@ -54,6 +60,6 @@
 
 <script src="lib/supabase.js"></script>
 <script src="lib/qrcode.js"></script>
-<script src="app.js?v=7"></script>
+<script src="app.js?v=10"></script>
 </body>
 </html>
