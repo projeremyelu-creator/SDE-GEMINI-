@@ -160,6 +160,9 @@ with contextlib.ExitStack() as stack:
             check("Données métier exclues du stockage local",page.evaluate("!Object.keys(localStorage).some(k=>/^sde-(cache|profil)-/.test(k))"))
             page.evaluate("location.hash='programmes'")
             page.get_by_role("heading",name="ALPHA 12").wait_for()
+            # L'image est lazy-loaded ; attendre son décodage réel avant l'assertion.
+            page.locator(".alpha12-programme-logo").scroll_into_view_if_needed()
+            page.wait_for_function("() => { const img=document.querySelector('.alpha12-programme-logo'); return img && img.complete && img.naturalWidth > 0; }", timeout=10000)
             check("Logo officiel ALPHA 12 visible et chargé",page.locator(".alpha12-programme-logo").is_visible() and page.locator(".alpha12-programme-logo").evaluate("(img)=>img.complete && img.naturalWidth > 0"))
             check("Séances et présence personnelles",page.get_by_text("Séance à venir",exact=True).count()==1 and page.get_by_text("Vos présences : 1 / 1 séances pointées.",exact=True).count()==1)
             page.evaluate("location.hash='bibliotheque'")
