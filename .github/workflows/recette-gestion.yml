@@ -19,6 +19,10 @@ jobs:
       - run: python -m playwright install --with-deps chromium
       - run: node --check app.js && node --check sw.js
       - run: python tests/audit_ui.py
+      - run: python tests/mfa_ui.py
+      - run: node tests/test_finance.cjs
+      - run: TZ=America/Los_Angeles node tests/test-agenda.cjs app.js
+      - run: TZ=Pacific/Auckland node tests/test-agenda.cjs app.js
       - uses: actions/upload-artifact@v4
         if: always()
         with:

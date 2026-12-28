@@ -1,0 +1,11 @@
+const {test}=require('node:test'); const assert=require('node:assert/strict'); const fs=require('node:fs'); const vm=require('node:vm');
+const src=fs.readFileSync(process.argv[2]||'app.js','utf8');
+const scope=vm.createContext({ Date }); const start=src.indexOf('function lignesIcsEvt('); assert.ok(start>=0,'fonction de formatage agenda attendue');
+vm.runInContext(src.slice(start,src.indexOf('function exporterIcsEvt()',start)),scope);
+const get=(e)=>JSON.parse(JSON.stringify(scope.lignesIcsEvt(e)));
+test('heure Abidjan absolue UTC',()=>assert.deepEqual(get({date:'2027-01-05',heure:'04:30',fin:'05:30'}),['DTSTART:20270105T043000Z','DTEND:20270105T053000Z']));
+test('passage minuit',()=>assert.deepEqual(get({date:'2027-01-05',heure:'23:30',fin:'01:00'}),['DTSTART:20270105T233000Z','DTEND:20270106T010000Z']));
+test('événement journée entière',()=>assert.deepEqual(get({date:'2027-01-05'}),['DTSTART;VALUE=DATE:20270105','DTEND;VALUE=DATE:20270106']));
+test('fin inconnue : deux heures et passage de jour',()=>assert.deepEqual(get({date:'2027-01-05',heure:'23:00'}),['DTSTART:20270105T230000Z','DTEND:20270106T010000Z']));
+const ms=src.indexOf('function lienMeetEvt('); assert.ok(ms>=0,'fonction lien Meet attendue'); vm.runInContext(src.slice(ms,src.indexOf('function ligneEvt',ms)),scope);
+test('liens uniquement Google Meet',()=>{assert.equal(scope.lienMeetEvt('Google Meet https://meet.google.com/pzz-wpgw-jba'),'https://meet.google.com/pzz-wpgw-jba');assert.equal(scope.lienMeetEvt('https://meet.google.com.evil.com/pzz-wpgw-jba'),'');assert.equal(scope.lienMeetEvt('javascript:alert(1)'),'');});
