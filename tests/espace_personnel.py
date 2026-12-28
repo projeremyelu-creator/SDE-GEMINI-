@@ -6,7 +6,7 @@ source=(ROOT/'tests/audit_ui.py').read_text()
 mock=source.split('mock = r"""',1)[1].split('"""',1)[0]
 mock += """
 const fixtureAspirant = new URLSearchParams(location.search).has('aspirant');
-if(fixtureAspirant) profile.membre_id='m2';
+if(fixtureAspirant) {profile.membre_id='m2'; profile.nom='Alex Démo';} else profile.nom='Camille Démo';
 data.journal_personnel=[{id:'j1',jour:'2026-12-01',spirituel:3,physique:2,mental:4,academique:4},{id:'j2',jour:'2026-12-15',spirituel:4,physique:3,mental:4,academique:5}];
 const client=window.supabase.createClient;
 window.supabase.createClient=(...a)=>{const sb=client(...a);const rpc=sb.rpc;sb.rpc=(name,...args)=>name==='lire_seances_pointees_sde'?Promise.resolve({data:[{evenement_id:'e2'}],error:null}):rpc(name,...args);return sb};
