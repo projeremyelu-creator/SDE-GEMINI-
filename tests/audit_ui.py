@@ -53,7 +53,7 @@ with contextlib.ExitStack() as stack:
             checks.append((name,bool(success))); print(("PASS " if success else "FAIL ")+name)
         html = (ROOT / "index.html").read_text(encoding="utf-8")
         worker = (ROOT / "sw.js").read_text(encoding="utf-8")
-        for asset in ["styles.css?v=10", "app.js?v=10"]:
+        for asset in ["styles.css?v=11", "app.js?v=11"]:
             check(f"Ressource versionnée et précachée {asset}", asset in html and asset in worker)
         for w in [320,390,768,1440]:
             ctx,page=new_page(w)
@@ -130,6 +130,7 @@ with contextlib.ExitStack() as stack:
             check("Données métier exclues du stockage local",page.evaluate("!Object.keys(localStorage).some(k=>/^sde-(cache|profil)-/.test(k))"))
             page.evaluate("location.hash='programmes'")
             page.get_by_role("heading",name="ALPHA 12").wait_for()
+            check("Logo officiel ALPHA 12 visible et chargé",page.locator(".alpha12-programme-logo").is_visible() and page.locator(".alpha12-programme-logo").evaluate("(img)=>img.complete && img.naturalWidth > 0"))
             check("Séances et présence personnelles",page.get_by_text("Séance à venir",exact=True).count()==1 and page.get_by_text("Vos présences : 1 / 1 séances pointées.",exact=True).count()==1)
             page.evaluate("location.hash='bibliotheque'")
             page.get_by_role("heading",name="Bibliothèque").wait_for()
