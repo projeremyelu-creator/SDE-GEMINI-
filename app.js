@@ -720,8 +720,9 @@ const VUES = {
         const prochaines = seances.filter(e => e.date >= aujourd).slice(0, 3);
         const pointages = seances.filter(e => D.presences.some(a => a.evenement_id === e.id));
         const presences = pointages.filter(e => D.presences.some(a => a.evenement_id === e.id && a.membre_id === mon)).length;
+        const estAlpha12 = /\b(?:alpha|aleph)\s*12\b/i.test(String(p.nom||""));
         const nom = /^al(pha|eph)\s*12$/i.test(p.nom.trim()) ? "ALPHA 12" : p.nom;
-        return `<section class="carte"><h2>${esc(nom)} ${p.actif === false ? '<span class="etiquette">terminé</span>' : ""}</h2>
+        return `<section class="carte">${estAlpha12 ? '<img class="alpha12-programme-logo" src="alpha-12-logo-2027.png" width="96" height="96" alt="Logo officiel ALPHA 12" loading="lazy">' : ""}<h2>${esc(nom)} ${p.actif === false ? '<span class="etiquette">terminé</span>' : ""}</h2>
           ${p.description ? `<p>${esc(p.description)}</p>` : ""}
           <p class="ligne-sous">${[p.debut && `Du ${dateCourte(p.debut)}`, p.fin && `au ${dateCourte(p.fin)}`, p.responsable && `Responsable : ${esc(p.responsable)}`].filter(Boolean).join(" ")}</p>
           <p class="ligne-sous">${pluriel(ins.length, "inscrit")}${ins.length ? ` · progression moyenne ${moy} %` : ""}</p>
@@ -852,7 +853,7 @@ function ligneEvt(e, complet) {
   const d = parseISO(e.date); const n = D.presences.filter((p) => p.evenement_id === e.id).length;
   const passe = e.date <= isoJour(aujourdhui());
   return `<li class="ligne"><span class="date-bloc"><b>${d.getDate()}</b><small>${MOIS_COURT[d.getMonth()]}</small></span>
-    <div class="ligne-corps"><p class="ligne-titre">${esc(e.titre)}</p>
+    <div class="ligne-corps">${/\b(?:alpha|aleph)\s*12\b/i.test(String(e.titre||"")) || D.programmes.some(p=>p.id===e.programme_id && /\b(?:alpha|aleph)\s*12\b/i.test(String(p.nom||""))) ? '<img class="alpha12-agenda-logo" src="alpha-12-logo-2027.png" width="48" height="48" alt="Logo officiel ALPHA 12" loading="lazy">' : ""}<p class="ligne-titre">${esc(e.titre)}</p>
       <p class="ligne-sous">${[e.type && `<span class="etiquette rouge">${esc(e.type)}</span>`, e.heure && esc(e.heure.slice(0, 5) + (e.fin ? " – " + e.fin.slice(0, 5) : "")), e.lieu && esc(e.lieu), (n || e.visiteurs) && `✓ ${pluriel(n, "présent")}${e.visiteurs ? ` + ${pluriel(e.visiteurs, "visiteur")}` : ""}`].filter(Boolean).join(" · ")}</p></div>
     <span class="ligne-actions"><a class="btn btn-sm btn-wa" href="${lienWaLibre(texteEvt(e))}" target="_blank" rel="noopener" aria-label="Partager sur WhatsApp">WhatsApp</a>
       ${complet && peut("agenda") && passe ? `<button class="btn btn-sm" data-act="pointer" data-id="${e.id}">Pointer</button>` : ""}
