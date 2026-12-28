@@ -7,7 +7,7 @@ BASELINE = "--baseline" in sys.argv
 CAPTURES = ROOT / "captures-recette"
 CAPTURES.mkdir(exist_ok=True)
 mock = r"""
-let user = {id:'test-local'}, profile = {id:'test-local',nom:'Admin Démo',email:'demo@example.invalid',role:new URLSearchParams(location.search).has('membre')?'membre':new URLSearchParams(location.search).has('tresorier')?'tresorier':new URLSearchParams(location.search).has('attente')?'attente':'admin',membre_id:'m1'};
+let user = {id:'test-local'}, profile = {id:'test-local',nom:'Admin Démo',email:'demo@example.invalid',role:new URLSearchParams(location.search).has('membre')?'membre':new URLSearchParams(location.search).has('tresorier')?'tresorier':new URLSearchParams(location.search).has('attente')?'attente':new URLSearchParams(location.search).has('aspirant')?'aspirant':'admin',membre_id:'m1',email_verifie:true};
 let data={membres:[{id:'m1',nom:'DEMO',prenoms:'Camille',matricule:'SDE-TEST-01',statut:'Membre',anniv:'02-29',annee:2000,lieu_naissance:'Abidjan',actif:true,implantation:'Côte d’Ivoire',fonction:'Responsable de démonstration'},{id:'m2',nom:'EXEMPLE',prenoms:'Alex',matricule:'SDE-TEST-02',statut:'Aspirant·e',anniv:'12-15',actif:true}],profils:[profile],reglages:[{cle:"finances",valeur:{cotisationMensuelle:1000}}],operations:[{id:"o1",membre_id:"m1",sens:"entree",categorie:"Cotisation",montant:500,date:new Date().toISOString().slice(0,10),mois:new Date().toISOString().slice(0,7),libelle:"Cotisation démo"},{id:"o2",membre_id:"m2",sens:"entree",categorie:"Cotisation",montant:1000,date:new Date().toISOString().slice(0,10),mois:new Date().toISOString().slice(0,7),libelle:"Autre contribution"}]};
 
 window.mockCalls=[]; data.ressources=[];
@@ -20,15 +20,24 @@ data.evenements=[
   {id:'e2',programme_id:'p1',titre:'Séance passée',date:datePlus(-2),type:'Réunion'}
 ];
 data.presences=[{evenement_id:'e2',membre_id:'m1'}];
+data.profils.push({id:'demande',nom:'Demandeur',email:'alex@example.invalid',role:'attente',membre_id:null,email_verifie:false,cree:'2026-12-01'});
+data.membres[1].email='alex@example.invalid'; data.membres[1].telephone='+2250100000000';
+data.bilans_personnels=[{compte:'test-local',semaine:'2026-12-07',spirituel:3,mental:4},{compte:'test-local',semaine:'2026-12-14',spirituel:4,mental:2,academique:5}];
 const empty=()=>({data:[],error:null}); const query=(table)=>{let filter=null, change=null, mode=null; const q={
  select(){return q},order(){return q},eq(k,v){filter=[k,v];return q},
+ upsert(obj){change=obj;data[table]=(data[table]||[]).filter(x=>x.semaine!==obj.semaine).concat(obj);window.mockCalls.push({action:'upsert',table,change:obj});return Promise.resolve({data:obj,error:null})},
+ delete(){return q},
  insert(obj){change=obj;mode='insert';return q},
  update(obj){change=obj;mode='update';return q},
  maybeSingle(){return Promise.resolve({data:profile,error:null})},
  single(){if(window.echecRessource && table==='ressources')return Promise.resolve({data:null,error:{message:'Échec simulé'}});let row;if(mode==='insert'){row={id:'r'+(data[table].length+1),...change};data[table].push(row);}else if(mode==='update'){row=table==='profils'?profile:data[table].find(x=>x.id===filter[1]);Object.assign(row,change);} window.mockCalls.push({action:mode,table,change}); return Promise.resolve({data:row,error:null})},
- then(ok){return Promise.resolve({data:data[table]||[],error:null}).then(ok)}};return q};
+ then(ok){if(window.tableEnPanne===table)return Promise.resolve({data:null,error:{message:'erreur serveur'}}).then(ok);return Promise.resolve({data:data[table]||[],error:null}).then(ok)}};return q};
 const storage=(bucket)=>({createSignedUrls:async()=>empty(),upload:async(path,file,opts)=>{window.mockCalls.push({action:"upload",bucket,path,mime:opts.contentType,size:file.size});return {data:{path},error:null}},createSignedUrl:async(path,seconds,opts)=>({data:{signedUrl:location.origin+"/logo-sde.png?fake="+encodeURIComponent(path)},error:null}),remove:async(paths)=>{window.mockCalls.push({action:"remove",bucket,paths});return {data:[],error:null}}});
-window.supabase={createClient:()=>({from:query,rpc:async(name)=>{
+window.supabase={createClient:()=>({from:query,rpc:async(name,args)=>{
+  window.mockCalls.push({action:'rpc',name,args});
+  if(name==='mes_droits'){const chef=profile.role==='admin'&&!location.search.includes('simple');return {data:{finances:chef||profile.role==='tresorier',super_admin:chef},error:null};}
+  if(name==='compte_presences') return {data:[{evenement_id:'e2',n:1}],error:null};
+  if(name==='lire_journal_operations') return {data:[{id:1,action:'UPDATE',auteur_nom:'Leader Démo',fait_le:'2026-12-01T10:00:00Z',avant:data.operations[0],apres:{...data.operations[0],montant:900}}],error:null};
   if(name==='lire_repertoire_sde') return {data:data.membres.map(m=>m.id===profile.membre_id?m:{id:m.id,nom:m.nom,prenoms:m.prenoms,anniv:m.anniv,actif:m.actif}),error:null};
   if(name==='lire_prieres_sde') return empty();
   return empty();
@@ -53,7 +62,7 @@ with contextlib.ExitStack() as stack:
             checks.append((name,bool(success))); print(("PASS " if success else "FAIL ")+name)
         html = (ROOT / "index.html").read_text(encoding="utf-8")
         worker = (ROOT / "sw.js").read_text(encoding="utf-8")
-        for asset in ["styles.css?v=11", "app.js?v=11"]:
+        for asset in ["styles.css?v=12", "app.js?v=12"]:
             check(f"Ressource versionnée et précachée {asset}", asset in html and asset in worker)
         for w in [320,390,768,1440]:
             ctx,page=new_page(w)
@@ -70,7 +79,7 @@ with contextlib.ExitStack() as stack:
             page.goto(base+"?connecte#accueil")
             page.get_by_text("membres actifs",exact=True).wait_for()
             page.screenshot(path=str(CAPTURES / f"accueil-{w}.png"),full_page=True)
-            for section in ["accueil","membres","anniversaires","agenda","prieres","finances","bibliotheque","programmes","annonces","organisation","carte","reglages"]:
+            for section in ["accueil","espace","membres","anniversaires","agenda","prieres","finances","bibliotheque","programmes","annonces","organisation","carte","reglages"]:
                 if BASELINE: page.evaluate("(v)=>location.hash=v",section)
                 elif w < 900:
                     if section in ["accueil","membres","agenda","finances"]: page.locator(f'#barre-bas button[data-vue="{section}"]').click()
@@ -125,7 +134,25 @@ with contextlib.ExitStack() as stack:
             check("CSV financier avec devises ISO",";Devise;" in lignes and ";EUR;" in lignes and ";XOF;" in lignes)
             ctx.close()
             ctx,page=new_page(390); page.goto(base+"?connecte&membre#finances")
-            page.get_by_role("heading",name="Mes contributions",exact=True).wait_for()
+            page.get_by_role("heading",name="Mon espace",exact=True).wait_for()
+            check("Finances fermées au membre, renvoi vers son espace",page.evaluate("location.hash==='#espace'") and page.locator('[data-vue="finances"]').count()==0)
+            check("Contribution du membre visible",page.locator("#contenu").get_by_text("500 FCFA").count()>=1)
+            check("Cinq courbes et un anneau",page.locator(".graph.mini").count()==5 and page.locator(".anneau").count()==1)
+            check("Alerte d'écoute si le mental est bas",page.get_by_text("Vous n'êtes pas seul",exact=False).count()==1)
+            page.locator(".g-mark").first.focus()
+            check("Valeur lisible au clavier",page.get_by_text("Janvier :",exact=False).count()==1)
+            page.locator('input[name="physique"][value="4"]').check(force=True)
+            page.evaluate("synchroniser(true)"); page.wait_for_timeout(200)
+            check("Bilan non effacé par l'actualisation",page.locator('input[name="physique"][value="4"]').is_checked())
+            page.screenshot(path=str(CAPTURES/"espace-390.png"),full_page=True)
+            page.get_by_role("button",name="Enregistrer mon bilan").click()
+            page.get_by_text("Bilan enregistré.",exact=True).wait_for()
+            check("Bilan envoyé pour son auteur",page.evaluate("window.mockCalls.some(x=>x.table==='bilans_personnels'&&x.change.compte==='test-local'&&x.change.physique===4)"))
+            page.evaluate("location.hash='agenda'"); page.get_by_role("heading",name="Agenda et présences").wait_for()
+            check("Aucune liste d'absents pour un membre",page.get_by_text("À recontacter").count()==0)
+            page.evaluate("ficheMembre('m2')")
+            check("Assiduité d'autrui masquée",page.get_by_text("Assiduité").count()==0)
+            page.get_by_role("button",name="Fermer",exact=True).click()
             check("Contribution personnelle limitée au membre connecté",page.get_by_text("Autre contribution",exact=False).count()==0)
             check("Données métier exclues du stockage local",page.evaluate("!Object.keys(localStorage).some(k=>/^sde-(cache|profil)-/.test(k))"))
             page.evaluate("location.hash='programmes'")
@@ -167,6 +194,45 @@ with contextlib.ExitStack() as stack:
             page.get_by_role("link",name="Télécharger le fichier",exact=True).wait_for()
             check("Lecture privée et téléchargement disponibles",page.get_by_role("link",name="Ouvrir le fichier",exact=True).count()==1)
             page.get_by_role("button",name="Fermer",exact=True).click()
+            ctx.close()
+            # Aspirant : espace réduit
+            for w in (360,1280):
+                ctx,page=new_page(w); page.goto(base+"?connecte&aspirant#membres"); page.locator(".heros").wait_for()
+                vues=page.evaluate("[...new Set([...document.querySelectorAll('[data-vue]')].map(b=>b.dataset.vue))].sort().join()")
+                check(f"Aspirant : six rubriques seulement {w}",vues=="accueil,agenda,annonces,espace,programmes,reglages" and page.evaluate("location.hash==='#accueil'"))
+                page.evaluate("aller('espace')"); page.locator(".signaux").wait_for()
+                check(f"Aspirant : pas de finances {w}",page.get_by_text("Mes contributions",exact=False).count()==0 and page.evaluate("document.documentElement.scrollWidth===innerWidth"))
+                page.screenshot(path=str(CAPTURES/f"aspirant-{w}.png"),full_page=True); ctx.close()
+            # Administrateur simple : aucune finance
+            ctx,page=new_page(390); page.goto(base+"?connecte&simple#finances"); page.get_by_role("heading",name="Mon espace",exact=True).wait_for()
+            check("Administrateur simple sans finances",page.locator('[data-vue="finances"]').count()==0 and page.locator('[data-act="ajout-op"]').count()==0)
+            page.evaluate("gererCompte('demande')")
+            check("Administrateur simple ne nomme pas de SG / TG",page.locator('#cp-role option[value="tresorier"]').count()==0); ctx.close()
+            # Leader : journal, modification, identité, coupure de réseau
+            ctx,page=new_page(390); page.goto(base+"?connecte#finances"); page.get_by_role("heading",name="Finances").wait_for()
+            check("Chaque opération du mois est modifiable",page.locator('[data-act="edit-op"]').count()==page.evaluate("D.operations.length"))
+            page.get_by_role("button",name="Journal des opérations").click(); page.get_by_text("Modification par Leader Démo").wait_for()
+            check("Journal avec avant et après",page.get_by_text("Avant :",exact=False).count()==1); page.get_by_role("button",name="Fermer",exact=True).click()
+            page.evaluate("gererCompte('demande')")
+            check("E-mail non vérifié signalé, fiche non présélectionnée",page.locator("#fenetre").get_by_text("E-mail non vérifié").count()==1 and page.locator("#cp-m").input_value()=="")
+            page.locator("#cp-m").select_option("m2")
+            check("Numéro de la fiche et rôle aspirant proposés",page.locator("#cp-tel a").count()==1 and page.locator("#cp-role").input_value()=="aspirant")
+            page.screenshot(path=str(CAPTURES/"validation-390.png"))
+            page.get_by_role("button",name="Valider",exact=True).click()
+            check("Validation refusée sans vérification",page.evaluate("!window.mockCalls.some(x=>x.name==='valider_compte') && document.querySelector('#fenetre').open"))
+            page.locator("#cp-verif").check(); page.get_by_role("button",name="Valider",exact=True).click(); page.get_by_text("Compte mis à jour.").wait_for()
+            check("Vérification transmise à la base",page.evaluate("window.mockCalls.some(x=>x.name==='valider_compte'&&x.args.p_identite_verifiee===true)"))
+            page.evaluate("ouvrirForm('membre')"); page.locator("#x-prenoms").fill("Saisie en cours"); page.locator("#x-nom").fill("TEST")
+            ctx.set_offline(True); page.wait_for_timeout(200)
+            check("Coupure : saisie conservée",page.locator("#x-prenoms").input_value()=="Saisie en cours" and page.locator("#fenetre .bandeau-reseau").is_visible())
+            page.locator("#fenetre-ok").click(); page.wait_for_timeout(150)
+            check("Coupure : aucun envoi, fenêtre ouverte",page.evaluate("document.querySelector('#fenetre').open && !window.mockCalls.some(x=>x.table==='membres'&&x.action==='insert')"))
+            page.screenshot(path=str(CAPTURES/"coupure-390.png"))
+            ctx.set_offline(False); page.wait_for_timeout(300)
+            check("Retour du réseau : saisie toujours là",page.locator("#x-prenoms").input_value()=="Saisie en cours" and not page.locator("#fenetre .bandeau-reseau").is_visible())
+            page.get_by_role("button",name="Annuler",exact=True).click()
+            page.evaluate("window.tableEnPanne='annonces';synchroniser(true)"); page.wait_for_timeout(300)
+            check("Une table en panne ne vide pas l'écran",page.get_by_role("heading",name="Finances").count()==1 and page.get_by_text("Une partie des données",exact=False).first.is_visible())
             ctx.close()
         browser.close()
         print(f"{sum(v for _,v in checks)}/{len(checks)} vérifications réussies.")
