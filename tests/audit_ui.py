@@ -8,7 +8,7 @@ CAPTURES = ROOT / "captures-recette"
 CAPTURES.mkdir(exist_ok=True)
 mock = r"""
 let user = {id:'test-local'}, profile = {id:'test-local',nom:'Admin Démo',email:'demo@example.invalid',role:new URLSearchParams(location.search).has('membre')?'membre':new URLSearchParams(location.search).has('tresorier')?'tresorier':new URLSearchParams(location.search).has('attente')?'attente':'admin',membre_id:'m1'};
-let data={membres:[{id:'m1',nom:'DEMO',prenoms:'Camille',matricule:'SDE-TEST-01',statut:'Membre',anniv:'02-29',annee:2000,lieu_naissance:'Abidjan',actif:true,implantation:'Côte d’Ivoire',fonction:'Responsable de démonstration'},{id:'m2',nom:'EXEMPLE',prenoms:'Alex',matricule:'SDE-TEST-02',statut:'Aspirant·e',anniv:'12-15',actif:true}],profils:[profile],reglages:[{cle:"finances",valeur:{cotisationMensuelle:1000}}],operations:[{id:"o1",membre_id:"m1",sens:"entree",categorie:"Cotisation",montant:500,date:new Date().toISOString().slice(0,10),mois:new Date().toISOString().slice(0,7),libelle:"Cotisation démo"},{id:"o2",membre_id:"m2",sens:"entree",categorie:"Cotisation",montant:1000,date:new Date().toISOString().slice(0,10),mois:new Date().toISOString().slice(0,7),libelle:"Autre contribution"}]};
+let data={membres:[{id:'m1',nom:'DEMO',prenoms:'Camille',matricule:'SDE-TEST-01',statut:'Membre',date_validation_recrue:'2027-01-01',anniv:'02-29',annee:2000,lieu_naissance:'Abidjan',actif:true,implantation:'Côte d’Ivoire',fonction:'Responsable de démonstration'},{id:'m2',nom:'EXEMPLE',prenoms:'Alex',matricule:'SDE-TEST-02',statut:'Aspirant·e',anniv:'12-15',actif:true}],profils:[profile],reglages:[{cle:"finances",valeur:{cotisationMensuelle:1000}}],operations:[{id:"o1",membre_id:"m1",sens:"entree",categorie:"Cotisation",montant:500,date:new Date().toISOString().slice(0,10),mois:"2027-01",libelle:"Cotisation démo"},{id:"o2",membre_id:"m2",sens:"entree",categorie:"Cotisation",montant:1000,date:new Date().toISOString().slice(0,10),mois:"2027-01",libelle:"Autre contribution"}]};
 
 window.mockCalls=[]; data.ressources=[];
 data.operations.push({id:'eur', sens:'entree', categorie:'Don', montant:25, devise:'EUR', date:new Date().toISOString().slice(0,10)});
@@ -53,7 +53,7 @@ with contextlib.ExitStack() as stack:
             checks.append((name,bool(success))); print(("PASS " if success else "FAIL ")+name)
         html = (ROOT / "index.html").read_text(encoding="utf-8")
         worker = (ROOT / "sw.js").read_text(encoding="utf-8")
-        for asset in ["styles.css?v=11", "app.js?v=11"]:
+        for asset in ["styles.css?v=12", "app.js?v=12"]:
             check(f"Ressource versionnée et précachée {asset}", asset in html and asset in worker)
         for w in [320,390,768,1440]:
             ctx,page=new_page(w)
@@ -84,8 +84,11 @@ with contextlib.ExitStack() as stack:
                 check(f"Rubrique {section} sans débordement {w}",page.evaluate("document.documentElement.scrollWidth===innerWidth"))
             if not BASELINE:
                 page.evaluate("location.hash='finances'")
+                page.locator("#fin-mois").fill("2026-12")
+                check(f"Décembre 2026 : aucune échéance {w}", page.get_by_text("0 sur 0 membres exigibles",exact=False).count()==1)
+                page.locator("#fin-mois").fill("2027-01")
                 page.get_by_text("Partiel : 500 FCFA",exact=True).wait_for()
-                check(f"Cotisation partielle non à jour {w}",page.get_by_text("1 sur 2 membres à jour",exact=False).count()==1)
+                check(f"Cotisation partielle non à jour et aspirant exclu {w}",page.get_by_text("0 sur 1 membres exigibles à jour",exact=False).count()==1)
             page.evaluate("location.hash='membres'");page.locator("#f-q").wait_for()
             check(f"accès fiche au clavier {w}",page.get_by_role("button",name="Voir la fiche de Camille DEMO").count()==1)
             if not BASELINE:

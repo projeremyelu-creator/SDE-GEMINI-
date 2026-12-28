@@ -19,6 +19,13 @@ jobs:
       - run: python -m playwright install --with-deps chromium
       - run: node --check app.js && node --check sw.js
       - run: python tests/audit_ui.py
+      - run: python tests/espace_personnel.py
+      - run: python tests/mfa_ui.py
+      - run: npm install --no-save --no-audit --no-fund @electric-sql/pglite@0.3.14
+      - run: node tests/recette_sql.mjs
+      - run: node tests/test_finance.cjs
+      - run: TZ=America/Los_Angeles node tests/test-agenda.cjs app.js
+      - run: TZ=Pacific/Auckland node tests/test-agenda.cjs app.js
       - uses: actions/upload-artifact@v4
         if: always()
         with:

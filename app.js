@@ -9,7 +9,7 @@ const sb = window.supabase.createClient(SB_URL, SB_CLE, { auth: { persistSession
 const MOIS = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre"];
 const MOIS_COURT = ["janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc."];
 const JOURS = ["dimanche", "lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi"];
-const STATUTS = ["Leader", "Co-leader", "Responsable", "Membre", "Aspirant·e", "Membre d'honneur"];
+const STATUTS = ["Leader", "Co-leader", "Responsable", "Membre", "Aspirant·e", "Nouvelle recrue", "Membre d'honneur"];
 const TYPES_EVT = ["Culte", "Prière et intercession", "Formation", "Conférence", "Évangélisation", "Réunion", "Social", "Autre"];
 const TYPES_RES = ["Enseignement", "Livre", "Document", "Audio", "Vidéo", "Image", "Lien", "Chant"];
 const ROLES = { admin: "Administrateur", responsable: "Responsable", tresorier: "Trésorier", membre: "Membre", attente: "En attente" };
@@ -60,11 +60,12 @@ const REGLAGES_DEFAUT = {
     entrees: ["Cotisation", "Offrande", "Dîme", "Don", "Vente", "Autre entrée"], sorties: ["Loyer et charges", "Transport", "Logistique", "Social et humanitaire", "Communication", "Événement", "Autre dépense"] }
 };
 
-const TABLES = ["membres", "evenements", "presences", "ressources", "annonces", "prieres", "priants", "programmes", "inscriptions", "structures", "operations", "reglages", "profils"];
-const vide = () => ({ membres: [], evenements: [], presences: [], ressources: [], annonces: [], prieres: [], priants: [], programmes: [], inscriptions: [], structures: [], operations: [], profils: [], reglages: JSON.parse(JSON.stringify(REGLAGES_DEFAUT)) });
+const TABLES = ["membres", "evenements", "presences", "ressources", "annonces", "prieres", "priants", "programmes", "inscriptions", "structures", "operations", "reglages", "profils", "journal_personnel", "seances_pointees", "demandes_assistance"];
+const vide = () => ({ membres: [], evenements: [], presences: [], ressources: [], annonces: [], prieres: [], priants: [], programmes: [], inscriptions: [], structures: [], operations: [], profils: [], journal_personnel: [], seances_pointees: [], demandes_assistance: [], reglages: JSON.parse(JSON.stringify(REGLAGES_DEFAUT)) });
 
 /* ---------- État ---------- */
 let session = null, profil = null, D = vide(), horsLigne = false, derniereSynchro = 0;
+let mfaAttente = null;
 let photoProfilUrl = "";
 const photos = new Map(); // chemin -> URL signée et son expiration
 const PREFS_CLE = "sde-prefs";
@@ -76,7 +77,7 @@ try { sauverPrefs(); } catch (_) {}
 const C = () => D.reglages.mouvement;
 
 const role = () => (profil && profil.role) || "attente";
-const peut = (quoi) => ({
+const peut = (quoi) => quoi === "finances" ? (["admin","tresorier"].includes(role()) || (role() !== "attente" && profil?.finance_autorisee === true)) : ({
   membres: ["admin", "responsable"], agenda: ["admin", "responsable"], contenu: ["admin", "responsable"],
   finances: ["admin", "tresorier"], admin: ["admin"], voirComptes: ["admin", "responsable"]
 }[quoi] || []).includes(role());
@@ -111,6 +112,19 @@ const sommeOps = (operations, sens) => operations.filter(o => o.sens === sens).r
 const cotisations = () => D.operations.filter(o => o.categorie === "Cotisation" && o.sens === "entree" && deviseOperation(o) === "XOF");
 const cotisationPayee = (id, mois) => sommeOps(cotisations().filter(o => o.membre_id === id && (o.mois || o.date.slice(0, 7)) === mois), "entree");
 const norm = (s) => String(s || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/&/g, "et");
+// Exigibilité à partir du 1er janvier 2027, jamais à partir de la simple adhésion.
+// Une date absente ou douteuse signifie "à confirmer", et non une dette.
+function cotisationAttendue(m, ym) {
+  if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(ym || "")) return null;
+  if (ym < "2027-01" || m?.actif === false || norm(m?.statut).includes("aspirant")) return 0;
+  const validation = m?.date_validation_recrue;
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(validation || "")) return null;
+  const d = new Date(validation + "T00:00:00Z");
+  if (!Number.isFinite(d.getTime()) || d.toISOString().slice(0,10) !== validation) return null;
+  // Une validation en cours de mois ouvre la première échéance au mois complet suivant.
+  if (d.getUTCDate() !== 1) { d.setUTCDate(1); d.setUTCMonth(d.getUTCMonth()+1); }
+  return ym < d.toISOString().slice(0,7) ? 0 : Math.max(0, Number(D.reglages.finances.cotisationMensuelle) || 0);
+}
 const membre = (id) => D.membres.find((m) => m.id === id);
 const actifs = () => D.membres.filter((m) => m.actif !== false);
 const triNom = (a, b) => (a.nom || "").localeCompare(b.nom || "") || (a.prenoms || "").localeCompare(b.prenoms || "");
@@ -197,6 +211,9 @@ const REQUETES = {
   structures: () => sb.from("structures").select("*").order("ordre"),
   operations: () => sb.from("operations").select("*").order("date", { ascending: false }),
   reglages: () => sb.from("reglages").select("*"),
+  demandes_assistance: () => sb.from("demandes_assistance").select("*").order("cree",{ascending:false}),
+  journal_personnel: () => sb.from("journal_personnel").select("*").order("jour", {ascending:false}),
+  seances_pointees: () => sb.rpc("lire_seances_pointees_sde"),
   profils: () => peut("voirComptes") ? sb.from("profils").select("*").order("cree", { ascending: false }) : Promise.resolve({ data: profil ? [profil] : [] })
 };
 async function recharger(tables = TABLES) {
@@ -232,7 +249,7 @@ function viderDonnees() {
 }
 let synchronisation = null;
 async function synchroniser(silencieux) {
-  if (!session) return;
+  if (!session || mfaAttente) return;
   const version = versionDonnees;
   if (synchronisation?.version === version) return synchronisation.travail;
   const travail = (async () => {
@@ -241,7 +258,7 @@ async function synchroniser(silencieux) {
       const precedent = profil;
       await chargerProfil();
       if (version !== versionDonnees) return;
-      droitsModifies = !profil || profil.role !== precedent?.role || profil.membre_id !== precedent?.membre_id;
+      droitsModifies = !profil || profil.role !== precedent?.role || profil.membre_id !== precedent?.membre_id || profil.finance_autorisee !== precedent?.finance_autorisee;
       if (droitsModifies) {
         if ($("#fenetre").open) $("#fenetre").close();
         $("#fenetre-corps").replaceChildren();
@@ -250,8 +267,8 @@ async function synchroniser(silencieux) {
       }
       horsLigne = false;
       if (profil && role() !== "attente") {
-        if (!$("#onglets").childElementCount) construireOnglets();
         await recharger();
+        construireOnglets();
       } else {
         derniereSynchro = Date.now();
       }
@@ -282,12 +299,14 @@ const pastille = (m, cls = "") => urlPhoto(m) ? `<img class="pastille photo ${cl
 
 /** Enregistre une ligne (insertion ou mise à jour) puis recharge la table. */
 async function enregistrer(table, obj, id) {
+  if (table === "operations" && !peut("finances")) throw Error("Opérations réservées à la direction financière.");
   const q = id ? sb.from(table).update(obj).eq("id", id) : sb.from(table).insert(obj);
   const { error } = await q;
   if (error) throw error;
   await recharger([table]);
 }
 async function supprimer(table, id) {
+  if (table === "operations" && !peut("finances")) throw Error("Opérations réservées à la direction financière.");
   const { error } = await sb.from(table).delete().eq("id", id);
   if (error) throw error;
   await recharger([table]);
@@ -306,6 +325,7 @@ const ICONES = {
   programmes: '<path d="M2 9.5 12 5l10 4.5-10 4.5z"/><path d="M6 11.3V16c3.5 2.6 8.5 2.6 12 0v-4.7"/><path d="M22 9.5V15"/>',
   annonces: '<path d="M3.5 10v4h3l8 4.5v-13l-8 4.5z"/><path d="M6.5 14l1.5 6h2.5l-1-5.4"/><path d="M18 9a4 4 0 0 1 0 6"/>',
   organisation: '<path d="M3 20.5h18"/><path d="M4 9.5h16L12 4z"/><path d="M6.5 9.5v8M10 9.5v8M14 9.5v8M17.5 9.5v8"/>',
+  personnel: '<circle cx="12" cy="7" r="4"/><path d="M4 21c0-8 16-8 16 0"/>',
   carte: '<rect x="2.5" y="5" width="19" height="14" rx="2"/><circle cx="8.5" cy="11" r="2.2"/><path d="M5.3 16c.5-1.6 1.7-2.4 3.2-2.4s2.7.8 3.2 2.4"/><path d="M14.5 10h4M14.5 13.5h3"/>',
   reglages: '<circle cx="12" cy="12" r="3"/><path d="M12 2.8v2.6M12 18.6v2.6M2.8 12h2.6M18.6 12h2.6M5.5 5.5l1.9 1.9M16.6 16.6l1.9 1.9M5.5 18.5l1.9-1.9M16.6 7.4l1.9-1.9"/>',
   plus: '<circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/>',
@@ -317,7 +337,7 @@ const icone = (k, cls = "ico") => `<svg class="${cls}" viewBox="0 0 24 24" aria-
 const ONGLETS = [
   ["accueil", "Accueil"], ["membres", "Membres"], ["anniversaires", "Anniversaires"], ["agenda", "Agenda"],
   ["prieres", "Prières"], ["finances", "Finances"], ["bibliotheque", "Bibliothèque"], ["programmes", "Programmes"],
-  ["annonces", "Annonces"], ["organisation", "Organisation"], ["carte", "Ma carte"], ["reglages", "Réglages"]
+  ["annonces", "Annonces"], ["organisation", "Organisation"], ["carte", "Ma carte"], ["personnel", "Mon suivi"], ["reglages", "Réglages"]
 ];
 const titreVue = (v) => (ONGLETS.find(([cle]) => cle === v) || [, ""])[1];
 /** Rubriques regroupées par usage : barre latérale (ordinateur) et panneau « Plus » (téléphone). */
@@ -326,7 +346,7 @@ const GROUPES = [
   ["Communauté", ["membres", "anniversaires", "prieres", "annonces"]],
   ["Activités", ["agenda", "programmes", "bibliotheque"]],
   ["Gestion", ["finances", "organisation"]],
-  ["Mon espace", ["carte", "reglages"]]
+  ["Mon espace", ["personnel", "carte", "reglages"]]
 ];
 /** Barre du bas sur téléphone : quatre rubriques fréquentes + « Plus ». */
 const BARRE_BAS = ["accueil", "membres", "agenda", "finances"];
@@ -335,10 +355,10 @@ const filtres = { membres: { q: "", statut: "", implantation: "", completude: ""
 
 function construireOnglets() {
   const bouton = (v, cls = "") => `<button type="button" data-vue="${v}" class="${cls}${v === vue ? " actif" : ""}" ${v === vue ? 'aria-current="page"' : ""}>${icone(v)}<span>${titreVue(v)}</span></button>`;
-  const groupes = GROUPES.map(([titre, vues]) => `<div class="nav-groupe">${titre ? `<p class="nav-titre">${titre}</p>` : ""}${vues.map((v) => bouton(v)).join("")}</div>`).join("");
+  const groupes = GROUPES.map(([titre, vues]) => [titre,vues.filter(vuePermise)]).filter(([,vues])=>vues.length).map(([titre, vues]) => `<div class="nav-groupe">${titre ? `<p class="nav-titre">${titre}</p>` : ""}${vues.map((v) => bouton(v)).join("")}</div>`).join("");
   $("#onglets").innerHTML = groupes;
   $("#panneau-plus-liste").innerHTML = groupes;
-  $("#barre-bas").innerHTML = BARRE_BAS.map((v) => bouton(v)).join("")
+  $("#barre-bas").innerHTML = (espaceLimite()?["accueil","agenda","programmes","prieres"]:BARRE_BAS).map((v) => bouton(v)).join("")
     + `<button type="button" id="btn-plus" aria-haspopup="dialog" aria-controls="panneau-plus" aria-expanded="false">${icone("plus")}<span>Plus</span></button>`;
   marquerActif(vue);
 }
@@ -355,7 +375,7 @@ function ouvrirPlus(ouvrir) {
   $("#btn-plus")?.setAttribute("aria-expanded", ouvrir ? "true" : "false");
 }
 function aller(v) {
-  if (!VUES[v]) v = "accueil";
+  if (!VUES[v] || !vuePermise(v)) v = "accueil";
   vue = v;
   marquerActif(v);
   ouvrirPlus(false);
@@ -372,6 +392,10 @@ function rendre() {
   $("#etat").innerHTML = connecte ? `${horsLigne ? '<span class="hors-ligne">Hors ligne</span>' : ""}<button class="btn-icone" data-act="aller" data-v="reglages" title="Mon compte">${photoProfilUrl ? `<img class="avatar-entete" src="${esc(photoProfilUrl)}" alt="">` : ""}${esc(profil.nom || profil.email || "Compte")}</button>` : "";
   if (location.hash.startsWith("#fiche/")) { $("#contenu").innerHTML = PAGES.fiche(); return; }
   if (!session) { $("#contenu").innerHTML = PAGES.connexion(); return; }
+  if (mfaAttente?.verification) { $("#contenu").innerHTML='<p class="vide" role="status">Vérification de la sécurité du compte…</p>'; return; }
+  if (mfaAttente) {
+    $("#contenu").innerHTML=`<section class="carte auth"><h1>Vérification en deux étapes</h1><p>${mfaAttente.facteur?"Saisissez le code temporaire de votre application d’authentification.":"Vérification de sécurité indisponible. Réessayez."}</p>${mfaAttente.facteur?`<form id="form-mfa"><label for="mfa-code">Code à 6 chiffres</label><input id="mfa-code" name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required><p id="mfa-message" role="alert"></p><button class="btn" type="submit">Vérifier le code</button></form>`:'<button class="btn" data-act="mfa-reessayer">Réessayer</button>'}<button class="btn btn-ghost" data-act="deconnexion">Se déconnecter</button></section>`;return;
+  }
   if (!profil && horsLigne) {
     $("#contenu").innerHTML = `<section class="carte auth"><h1>Connexion requise</h1><p>Reconnectez-vous à Internet pour afficher les données SDE.</p><button class="btn" data-act="synchro">Réessayer</button></section>`;
     return;
@@ -386,6 +410,7 @@ function rendre() {
   if (!derniereSynchro && !D.membres.length) {
     $("#contenu").innerHTML = horsLigne ? `<section class="carte auth"><h1>Données indisponibles</h1><p>La dernière synchronisation n’a pas abouti. Vérifiez la connexion.</p><button class="btn" data-act="synchro">Réessayer</button></section>` : `<p class="vide" role="status">Chargement des données…</p>`; return;
   }
+  if (!vuePermise(vue)) { vue="accueil"; history.replaceState(null,"","#accueil"); marquerActif(vue); }
   const actif = document.activeElement; const garde = actif && actif.id && $("#contenu").contains(actif) && /INPUT|TEXTAREA/.test(actif.tagName) ? { id: actif.id, v: actif.value, pos: actif.selectionStart } : null;
   $("#contenu").innerHTML = (VUES[vue] || VUES.accueil)();
   if (vue === "carte") {
@@ -478,9 +503,94 @@ function membresFiltres() {
     .filter(m => !q || norm([m.prenoms,m.nom,m.matricule,m.telephone,m.fonction,m.eglise,m.pole,m.lieu_naissance].join(" ")).includes(q)).sort(triNom);
 }
 
+/* Espace privé : indicateurs vérifiables et journal volontaire, sans jugement ni diagnostic. */
+const aspirant = m => norm(m?.statut).startsWith("aspirant");
+const espaceLimite = () => role() === "membre" && !peut("finances") && (!profil?.membre_id || aspirant(membre(profil.membre_id)));
+const vuesAspirant = ["accueil","agenda","programmes","prieres","annonces","bibliotheque","reglages"];
+const vuePermise = v => !espaceLimite() || vuesAspirant.includes(v);
+function passageRecruePossible(m) {
+  if (!m.admission_debut || !m.participation_validee || !m.formation_base_validee || !m.entretien_comite) return false;
+  const d = parseISO(m.admission_debut), jour = d.getDate();
+  d.setDate(1); d.setMonth(d.getMonth()+4);
+  d.setDate(Math.min(jour,new Date(d.getFullYear(),d.getMonth()+1,0).getDate()));
+  return m.entretien_comite >= isoJour(d) && m.entretien_comite <= isoJour(aujourdhui());
+}
+function courbePersonnelle(titre, valeurs, maximum, format = v => String(v)) {
+  const points = valeurs.filter(v => v[1] !== null && Number.isFinite(v[1]));
+  if (!points.length) return '<p class="aide">Pas encore de données renseignées.</p>';
+  const positions=points.map((p,i)=>[points.length===1?150:16+i*268/(points.length-1),102-84*Math.min(maximum,Math.max(0,p[1]))/Math.max(1,maximum)]);
+  return `<svg class="courbe-personnelle" viewBox="0 0 300 116" role="img" aria-label="${esc(titre)} : ${esc(points.map(p=>p[0]+" "+format(p[1])).join(", "))}"><path d="M16 102H284M16 60H284M16 18H284" class="courbe-grille"/><polyline points="${positions.map(p=>p.join(",")).join(" ")}" class="courbe-ligne"/>${positions.map(p=>`<circle cx="${p[0]}" cy="${p[1]}" r="4" class="courbe-point"/>`).join("")}</svg><p class="courbe-legende"><span>${esc(points[0][0])}</span><span>${esc(points.at(-1)[0])}</span></p><details class="courbe-details"><summary>Données</summary><ul class="liste">${points.map(p=>`<li class="ligne"><span>${esc(p[0])}</span><b>${esc(format(p[1]))}</b></li>`).join("")}</ul></details>`;
+}
+const AIDES_TYPES=["Mariage","Naissance","Décès du conjoint","Décès d’un ascendant","Décès d’un descendant"];
+function aidesPersonnelles(m) {
+  if (!m) return "";
+  const demandes=D.demandes_assistance.filter(d=>d.compte===session?.user.id && d.membre_id===m.id);
+  return `<section class="carte"><h2>Assistance sociale</h2><p>Mariage : 50 000 FCFA · Naissance : 30 000 FCFA · Décès du conjoint, d’un ascendant ou d’un descendant : 30 000 FCFA.</p><p class="aide">${aspirant(m)?"Pour les aspirants, l’aide est volontaire et non obligatoire.":"À compter du 1er janvier 2027, sous réserve de validation du dossier et des cotisations à jour."} Aucun versement automatique ; la direction examine les droits et pièces par canal confidentiel.</p>
+    <form id="form-assistance"><div class="champs"><div><label for="aide-type">Motif</label><select id="aide-type" name="type" required>${AIDES_TYPES.map(t=>`<option>${esc(t)}</option>`).join("")}</select></div><div><label for="aide-date">Date de l’événement</label><input type="date" id="aide-date" name="date" required></div></div><button class="btn" type="submit">Soumettre une demande privée</button></form>
+    ${demandes.length ? `<ul class="liste">${demandes.map(d=>`<li class="ligne"><div class="ligne-corps"><b>${esc(d.type)}</b><p class="aide">${dateCourte(d.date_evenement)} · ${esc(d.statut)}</p></div></li>`).join("")}</ul>` : '<p class="aide">Aucune demande enregistrée.</p>'}</section>`;
+}
+function aidesDirection() {
+  if (!peut("finances")) return "";
+  return `<section class="carte"><h2>Demandes d’assistance</h2><p class="aide">Vérifiez la date, les justificatifs, l’éligibilité et les cotisations à jour avant toute décision. Une acceptation n’enregistre aucun paiement.</p>${D.demandes_assistance.length?`<ul class="liste">${D.demandes_assistance.map(d=>`<li class="ligne"><div class="ligne-corps"><b>${esc(nomComplet(membre(d.membre_id))||"Fiche")}</b><p class="ligne-sous">${esc(d.type)} · ${dateCourte(d.date_evenement)} · ${argent(d.montant_indicatif)} · ${esc(d.statut)}</p></div><button class="btn btn-sm" data-act="decision-assistance" data-id="${esc(d.id)}">Examiner</button></li>`).join("")}</ul>`:'<p class="vide">Aucune demande.</p>'}</section>`;
+}
+const JOURNAL_DIMENSIONS = [["spirituel","Spirituel"],["physique","Physique"],["mental","Mental"],["academique","Académique"]];
+function espacePersonnel() {
+  const m=membre(profil?.membre_id), mon=profil?.membre_id;
+  const ym=new Date().toISOString().slice(0,7);
+  const mois=Array.from({length:6},(_,i)=>{const d=new Date(Date.UTC(Number(ym.slice(0,4)),Number(ym.slice(5))-1-5+i,1));return d.toISOString().slice(0,7);});
+  const recues=D.operations.filter(o=>mon && o.membre_id===mon && o.sens==="entree");
+  const mensuelles=mois.map(y=>[moisFr(y),cotisationPayee(mon,y)]);
+  const maxi=Math.max(1000,...mensuelles.map(p=>p[1]));
+  const paye=mon?cotisationPayee(mon,ym):0;
+  const exigible=mon && typeof cotisationAttendue==="function"?cotisationAttendue(m,ym):null;
+  const etat=exigible===null?"À confirmer":exigible===0?"Non exigible":paye>=exigible?"À jour":"À compléter";
+  const tone=exigible===null||exigible===0?"neutre":paye>=exigible?"vert":"ambre";
+  const dons=recues.filter(o=>["don special","dons speciaux"].includes(norm(o.categorie)));
+  const exceptionnelles=recues.filter(o=>["cotisation exceptionnelle","cotisations exceptionnelles"].includes(norm(o.categorie)));
+  const evolutionPoints=operations=>mois.map(y=>[moisFr(y),operations.filter(o=>String(o.date||"").startsWith(y)).length]);
+  const cotisMois=new Set(recues.filter(o=>norm(o.categorie)==="cotisation").map(o=>o.mois||o.date?.slice(0,7)).filter(Boolean)).size;
+  const evts=evenementsPointes().filter(e=>e.date<=isoJour(aujourdhui())&&(!m?.adhesion||e.date>=m.adhesion));
+  const nb=evts.filter(e=>D.presences.some(p=>p.membre_id===mon&&p.evenement_id===e.id)).length;
+  const taux=evts.length?Math.round(100*nb/evts.length):null;
+  const assid=mois.map(y=>{const e=evts.filter(x=>x.date.startsWith(y));return [moisFr(y),e.length?Math.round(100*e.filter(x=>D.presences.some(p=>p.evenement_id===x.id&&p.membre_id===mon)).length/e.length):null];});
+  const journal=[...D.journal_personnel].sort((a,b)=>a.jour.localeCompare(b.jour)||String(a.cree||"").localeCompare(String(b.cree||"")));
+  const statut = m?.statut||"Compte non lié";
+  const inscriptionsAcademy=D.inscriptions.filter(i=>i.membre_id===mon&&D.programmes.some(p=>p.id===i.programme_id&&/soldiers academy/i.test(p.nom)));
+  const parcours = m&&aspirant(m)?`<section class="carte"><h2>Parcours aspirant</h2><p>Quatre mois de participation et formation de base à Soldiers Academy, puis entretien et validation par le comité.</p><ul class="liste">${[["Début du parcours",m.admission_debut?dateCourte(m.admission_debut):"À renseigner"],["Participation",m.participation_validee?"Validée":"En cours / à valider"],["Formation de base",m.formation_base_validee?"Validée":"En cours / à valider"],["Entretien",m.entretien_comite?dateCourte(m.entretien_comite):"À planifier"]].map(p=>`<li class="ligne"><span>${esc(p[0])}</span><span class="etiquette">${esc(p[1])}</span></li>`).join("")}</ul><p class="aide">Aucune cotisation mensuelle obligatoire avant validation comme nouvelle recrue.</p></section>`:"";
+  const badge=(label,value,style="neutre")=>`<div class="indicateur"><p><i class="voyant ${style}" aria-hidden="true"></i>${label}</p><b>${esc(value)}</b></div>`;
+  return `<header class="carte espace-heros"><span class="etiquette or">ESPACE PRIVÉ · ${esc(statut)}</span><h1>Mon espace personnel</h1><p>Bienvenue ${esc(m?prenom(m):profil?.nom||"")}. Suivez vos engagements et votre progression.</p></header>
+  ${!m?'<section class="carte"><p>Votre compte doit être relié à votre fiche par un administrateur pour afficher vos indicateurs officiels.</p></section>':""}
+  ${parcours}
+  <section class="carte"><h2>Mes contributions</h2><div class="indicateurs">${badge("Cotisations mensuelles",argent(paye),tone)}${badge("État financier",etat,tone)}${badge("Points de cotisations",cotisMois)}${badge("Points de dons spéciaux",dons.length)}${badge("Points exceptionnels",exceptionnelles.length)}</div>
+  <p class="aide">Repères factuels : un mois de cotisation enregistré = un point ; un don spécial ou une cotisation exceptionnelle enregistré = un point, sans barème de mérite. Les montants ne sont pas des notes spirituelles.</p><h3>Évolution des cotisations · 6 mois</h3>${courbePersonnelle("Cotisations",mensuelles,maxi,v=>argent(v))}
+  <div class="indicateurs"><div><h3>Dons spéciaux · 6 mois</h3>${courbePersonnelle("Dons spéciaux",evolutionPoints(dons),Math.max(1,...evolutionPoints(dons).map(p=>p[1])))}</div><div><h3>Cotisations exceptionnelles · 6 mois</h3>${courbePersonnelle("Cotisations exceptionnelles",evolutionPoints(exceptionnelles),Math.max(1,...evolutionPoints(exceptionnelles).map(p=>p[1])))}</div></div>${!espaceLimite()?'<button class="btn btn-ghost" data-act="aller" data-v="finances">Voir mes contributions</button>':""}</section>
+  <section class="carte"><h2>Assiduité</h2><div class="indicateurs">${badge("Présence aux rencontres",taux===null?"Non renseignée":taux+" %",taux===null?"neutre":taux>=75?"vert":"ambre")}${badge("Présences relevées",nb+" / "+evts.length)}</div><p class="aide">Uniquement les rencontres avec pointage enregistré depuis l'entrée connue ; aucune absence déduite d’une rencontre non pointée.</p>${courbePersonnelle("Présences",assid,100,v=>v+" %")}</section>
+  ${aidesPersonnelles(m)}
+  <section class="carte"><h2>Suivi académique</h2>${inscriptionsAcademy.length ? inscriptionsAcademy.map(i=>`<p><b>${esc(D.programmes.find(p=>p.id===i.programme_id)?.nom||"Formation")}</b> · ${esc(i.statut||"")} · ${Number(i.progression||0)} %</p><progress max="100" value="${Math.max(0,Math.min(100,Number(i.progression||0)))}" aria-label="Progression académique enregistrée"></progress>`).join("") : '<p class="aide">Aucune inscription Academy liée dans Gestion. Les certifications officielles ne sont pas déduites de ce suivi.</p>'}</section>
+  <section class="carte"><h2>Journal personnel</h2><p class="aide">Auto-évaluation facultative, visible par votre seul compte. Elle ne constitue ni une mesure de foi, ni un diagnostic médical, ni un dossier académique officiel. 1 = besoin de soutien, 5 = serein·e. Laissez une dimension vide si vous ne souhaitez pas la renseigner.</p>
+  <div class="indicateurs">${JOURNAL_DIMENSIONS.map(([k,l])=>{const rows=journal.filter(j=>j[k]!=null);const last=rows.at(-1)?.[k];return `<div class="indicateur journal-indicateur">${badge(l,last==null?"Non renseigné":last+"/5",last==null?"neutre":last>=4?"vert":last>=3?"ambre":"soutien")}${courbePersonnelle(l,rows.map(x=>[dateCourte(x.jour),Number(x[k])]),5,v=>v+"/5")}</div>`;}).join("")}</div>
+  <form id="form-journal"><h3>Ajouter mon bilan du jour</h3><div class="champs">${JOURNAL_DIMENSIONS.map(([k,l])=>`<div><label for="journal-${k}">${l}</label><select id="journal-${k}" name="${k}"><option value="">Non renseigné</option>${[1,2,3,4,5].map(n=>`<option value="${n}">${n}/5</option>`).join("")}</select></div>`).join("")}</div><button class="btn" type="submit">Enregistrer mon bilan privé</button></form>
+  ${journal.length?`<details><summary>Historique et suppression</summary><ul class="liste">${journal.slice().reverse().map(j=>`<li class="ligne"><div class="ligne-corps">${esc(dateCourte(j.jour))} · ${JOURNAL_DIMENSIONS.filter(([k])=>j[k]!=null).map(([k,l])=>esc(l+" "+j[k]+"/5")).join(" · ")}</div><button class="btn btn-sm btn-ghost" data-act="suppr-journal" data-id="${esc(j.id)}">Supprimer</button></li>`).join("")}</ul></details>`:""}</section>`;
+}
+function ouvrirAdmission(id) {
+  if (!peut("admin")) return;
+  const m=membre(id);if(!m)return;
+  $("#fenetre-titre").textContent="Parcours d’admission — "+nomComplet(m);
+  const historique=!aspirant(m);
+  $("#fenetre-corps").innerHTML=`<p class="aide">${historique?"Pour une fiche historique, saisissez uniquement une date attestée de validation, jamais la simple date d’entrée.":"Renseigner les validations réelles. Le passage Nouvelle recrue nécessite quatre mois, participation, formation de base et entretien du comité."}</p><div class="champs"><div><label for="ad-debut">Début du parcours</label><input id="ad-debut" name="debut" type="date" value="${esc(m.admission_debut||"")}"></div><div><label for="ad-entretien">Entretien du comité</label><input id="ad-entretien" name="entretien" type="date" value="${esc(m.entretien_comite||"")}" max="${isoJour(aujourdhui())}"></div><label class="case"><input type="checkbox" name="participation" ${m.participation_validee?"checked":""}> Participation validée</label><label class="case"><input type="checkbox" name="formation" ${m.formation_base_validee?"checked":""}> Formation de base validée</label><div><label for="ad-validation">Date attestée de décision du comité (facultative)</label><input id="ad-validation" name="validation" type="date" value="${esc(m.date_validation_recrue||"")}" max="${isoJour(aujourdhui())}"></div></div>`;
+  $("#fenetre-ok").textContent="Enregistrer le parcours";$("#fenetre-suppr").hidden=true;
+  fenetre(async f=>{
+    const obj={admission_debut:f.elements.debut.value||null,entretien_comite:f.elements.entretien.value||null,participation_validee:f.elements.participation.checked,formation_base_validee:f.elements.formation.checked,date_validation_recrue:f.elements.validation.value||null};
+    if(obj.date_validation_recrue&&!historique){if(!passageRecruePossible(obj)||obj.date_validation_recrue<obj.entretien_comite){toast("Quatre mois, formation, participation et entretien sont requis.");return false;}if(!confirm("Confirmer la décision réelle du comité et passer cette fiche au statut Nouvelle recrue ?")) return false;obj.statut="Nouvelle recrue";}
+    await enregistrer("membres",obj,id);rendre();toast("Parcours enregistré.");
+  });
+}
+
 /* ---------- Vues de l'application ---------- */
 const VUES = {
+  personnel: espacePersonnel,
   accueil() {
+    if (!peut("membres") && !peut("finances")) return espacePersonnel();
     const auj = anniversairesAVenir(0);
     const bientot = anniversairesAVenir(Number(prefs.rappelJours) || 7).filter((x) => x.p.dans > 0);
     const f = fondationInfo(); const iso = isoJour(aujourdhui());
@@ -496,7 +606,7 @@ const VUES = {
       peut("finances") ? `<button class="btn btn-ghost" data-act="ajout-op" data-v="entree">${icone("finances")} Enregistrer une entrée</button>` : "",
       peut("membres") ? `<button class="btn btn-ghost" data-act="ajout-membre">${icone("membres")} Nouveau membre</button>` : "",
       `<button class="btn btn-ghost" data-act="aller" data-v="prieres">${icone("prieres")} Déposer un sujet de prière</button>`,
-      `<button class="btn btn-ghost" data-act="aller" data-v="carte">${icone("carte")} Ma carte de membre</button>`
+      `<button class="btn btn-ghost" data-act="aller" data-v="personnel">${icone("personnel")} Mon suivi privé</button>`
     ].filter(Boolean).slice(0, 4);
     const prieresOuvertes = D.prieres.filter((p) => !p.exaucee).length;
     let heros;
@@ -510,6 +620,7 @@ const VUES = {
     return `
       <h1 class="sr-only">Accueil</h1>
       <div class="accueil-raccourcis" role="group" aria-label="Actions rapides">${actionsJour.join("")}</div>
+      <section class="carte"><h2>Priorités du jour</h2><div class="indicateurs"><div class="indicateur"><p>Rendez-vous aujourd’hui</p><b>${D.evenements.filter(e=>e.date===iso).length}</b></div>${peut("membres")?`<div class="indicateur"><p>Fiches à compléter</p><b>${actifs().filter(m=>!ficheComplete(m)).length}</b></div><div class="indicateur"><p>Aspirants en parcours</p><b>${actifs().filter(aspirant).length}</b></div>`:""}${peut("finances")?`<div class="indicateur"><p>Échéances à confirmer</p><b>${actifs().filter(m=>cotisationAttendue(m,isoMois(new Date()))===null).length}</b></div><div class="indicateur"><p>Demandes d’assistance à examiner</p><b>${D.demandes_assistance.filter(d=>d.statut==="À examiner").length}</b></div>`:""}</div><p><button class="btn btn-ghost" data-act="aller" data-v="agenda">Agenda</button> <button class="btn btn-ghost" data-act="aller" data-v="personnel">Mon suivi privé</button></p></section>
       <section class="heros"><div class="braises" aria-hidden="true">${braises}</div>${heros}</section>
       ${enAttente ? `<section class="carte alerte"><h2>👤 ${pluriel(enAttente, "demande", "demandes")} d'accès</h2><p>Des personnes attendent que vous validiez leur compte.</p><button class="btn btn-sm" data-act="aller" data-v="reglages" data-onglet="comptes">Voir les demandes</button></section>` : ""}
       ${auj.length ? `<section class="carte alerte"><h2>🎂 Anniversaire${auj.length > 1 ? "s" : ""} aujourd'hui</h2><ul class="liste">${auj.map(ligneAnniv).join("")}</ul></section>` : ""}
@@ -587,11 +698,11 @@ const VUES = {
     const iso = isoJour(aujourdhui());
     const avenir = D.evenements.filter((e) => e.date >= iso).sort(triEvt);
     const passes = D.evenements.filter((e) => e.date < iso).sort(triEvt).reverse();
-    const absents = absentsARecontacter();
+    const absents = peut("agenda") ? absentsARecontacter() : null;
     return `
       <div class="outils"><h1>Agenda et présences</h1>
         ${peut("agenda") ? `<button class="btn" data-act="ajout-evt">+ Nouvel événement</button>` : ""}
-        <button class="btn btn-ghost" data-act="export-ics-evt">📅 Exporter vers mon agenda</button></div>
+        <button class="btn btn-ghost" data-act="export-ics-evt">📅 Exporter vers mon agenda</button><a class="btn btn-ghost" href="https://mouvement-sde.org/programmes" target="_blank" rel="noopener noreferrer">Site officiel</a></div><p class="aide">Horaires d’Abidjan (GMT / UTC). Les dates à confirmer figurent dans les Programmes.</p>
       <section class="carte"><h2>À venir</h2>${avenir.length ? `<ul class="liste">${avenir.map((e) => ligneEvt(e, true)).join("")}</ul>` : `<p class="vide">Aucun événement à venir.</p>`}</section>
       <section class="carte"><h2>Passés</h2>
         ${passes.length ? `<ul class="liste">${(filtres.agenda.passes ? passes : passes.slice(0, 8)).map((e) => ligneEvt(e, true)).join("")}</ul>
@@ -629,22 +740,23 @@ const VUES = {
 
   finances() {
     const ym = filtres.finances.mois;
-    const attendu = Number(D.reglages.finances.cotisationMensuelle) || 0;
     const montantPaye = id => cotisationPayee(id, ym);
-    const resume = paye => `Payé : ${argent(paye)} · Reste : ${argent(Math.max(0, attendu - paye))}`;
+    const resume = (paye, attendu) => `Payé : ${argent(paye)} · ${attendu === null ? "Éligibilité à confirmer" : attendu === 0 ? "Aucun montant exigible" : `Reste : ${argent(Math.max(0, attendu - paye))}`}`;
     if (!peut("finances")) {
       const miennes = D.operations.filter(o => profil.membre_id && o.membre_id === profil.membre_id);
       return `<h1>Mes contributions</h1><section class="carte">
         ${profil.membre_id ? `<div class="outils"><h2>Cotisation</h2><input type="month" id="fin-mois" value="${esc(ym)}" aria-label="Mois"></div>
-          <p>${resume(montantPaye(profil.membre_id))}</p><h2>Historique de mes contributions</h2>
-          ${miennes.length ? `<ul class="liste">${miennes.map(ligneOp).join("")}</ul>` : `<p class="vide">Aucune contribution enregistrée.</p>`}`
+          <p>${resume(montantPaye(profil.membre_id), cotisationAttendue(membre(profil.membre_id), ym))}</p><h2>Historique de mes contributions</h2>
+          ${miennes.length ? `<ul class="liste">${miennes.map(o => ligneOp(o, false)).join("")}</ul>` : `<p class="vide">Aucune contribution enregistrée.</p>`}`
           : `<p class="vide">Votre compte n'est pas encore relié à votre fiche de membre. Demandez-le à un administrateur.</p>`}</section>`;
     }
     const annee = ym.slice(0, 4);
     const duMois = D.operations.filter(o => String(o.date).slice(0, 7) === ym);
     const deLAnnee = D.operations.filter(o => String(o.date).startsWith(annee));
-    const cotis = actifs().sort(triNom).map(m => ({ m, paye: montantPaye(m.id) }));
-    const payes = cotis.filter(c => c.paye > 0 && c.paye >= attendu).length;
+    const cotis = actifs().sort(triNom).map(m => ({ m, paye: montantPaye(m.id), attendu: cotisationAttendue(m, ym) }));
+    const eligibles = cotis.filter(c => c.attendu > 0);
+    const payes = eligibles.filter(c => c.paye >= c.attendu).length;
+    const aConfirmer = cotis.filter(c => c.attendu === null).length;
     const devises = [...new Set(["XOF", ...D.operations.map(deviseOperation).filter(Boolean)])];
     const parCat = (operations) => Object.entries(operations.reduce((acc, o) => {
       const cle = `${o.sens === "entree" ? "＋" : "－"} ${o.categorie}`;
@@ -658,12 +770,12 @@ const VUES = {
         <button class="btn btn-sortie" data-act="ajout-op" data-v="sortie">− Dépense</button>
         <button class="btn btn-ghost" data-act="export-ops">Exporter ${annee} (CSV)</button></div>
       <section class="carte"><h2>Cotisations de ${moisFr(ym)}</h2>
-        <p class="aide">${payes} sur ${cotis.length} membres à jour${attendu ? ` · cotisation attendue : ${argent(attendu)}` : ""}</p>
-        <ul class="liste">${cotis.map(({ m, paye }) => `<li class="ligne">${pastille(m, paye ? "" : "gris")}
+        <p class="aide">${payes} sur ${eligibles.length} membres exigibles à jour · ${aConfirmer} à confirmer · ${cotis.length - eligibles.length - aConfirmer} non exigibles</p>
+        <ul class="liste">${cotis.map(({ m, paye, attendu }) => `<li class="ligne">${pastille(m, paye ? "" : "gris")}
           <div class="ligne-corps"><p class="ligne-titre">${esc(nomComplet(m))}</p><p class="ligne-sous">
             ${paye > 0 && paye < attendu ? `<span class="etiquette or">Partiel : ${argent(paye)}</span>` : ""}
-            ${resume(paye)}</p></div>
-          <span class="ligne-actions"><button class="btn btn-sm" data-act="ajout-cotis" data-id="${m.id}">Enregistrer</button>
+            ${resume(paye, attendu)}</p></div>
+          <span class="ligne-actions">${attendu > 0 ? `<button class="btn btn-sm" data-act="ajout-cotis" data-id="${m.id}">Enregistrer</button>` : ""}
             <button class="btn btn-sm btn-ghost" data-act="historique-cotis" data-id="${m.id}">Historique</button>
             ${paye < attendu && m.telephone ? `<a class="btn btn-sm btn-wa" href="${lienWa(m.telephone, messageCotisation(m, ym))}" target="_blank" rel="noopener">Relancer</a>` : ""}</span></li>`).join("")}</ul>
       </section>
@@ -681,6 +793,7 @@ const VUES = {
           <p class="aide">Entrées ${fmt(sommeOps(annuel, "entree"))} · Dépenses ${fmt(sommeOps(annuel, "sortie"))}</p></details></section>`;
       }).join("")}
       ${D.operations.some(o => !deviseOperation(o)) ? `<p class="aide">Les opérations sans devise sont exclues des bilans. Ouvrez l’opération pour confirmer sa devise.</p>` : ""}
+      ${aidesDirection()}
       <section class="carte"><h2>Opérations de ${moisFr(ym)}</h2>${duMois.length ? `<ul class="liste">${duMois.map(ligneOp).join("")}</ul>` : `<p class="vide">Aucune opération ce mois-ci.</p>`}</section>`;
   },
 
@@ -717,19 +830,19 @@ const VUES = {
         const moi = mon && ins.find((i) => i.membre_id === mon);
         const moy = ins.length ? Math.round(ins.reduce((s, i) => s + (i.progression || 0), 0) / ins.length) : 0;
         const seances = D.evenements.filter(e => e.programme_id === p.id).sort(triEvt);
-        const prochaines = seances.filter(e => e.date >= aujourd).slice(0, 3);
-        const pointages = seances.filter(e => D.presences.some(a => a.evenement_id === e.id));
+        const prochaines = seances.filter(e => e.date >= aujourd);
+        const pointages = seances.filter(e => evenementsPointes().some(a => a.id === e.id));
         const presences = pointages.filter(e => D.presences.some(a => a.evenement_id === e.id && a.membre_id === mon)).length;
         const estAlpha12 = /\b(?:alpha|aleph)\s*12\b/i.test(String(p.nom||""));
         const nom = /^al(pha|eph)\s*12$/i.test(p.nom.trim()) ? "ALPHA 12" : p.nom;
         return `<section class="carte">${estAlpha12 ? '<img class="alpha12-programme-logo" src="alpha-12-logo-2027.png" width="96" height="96" alt="Logo officiel ALPHA 12" loading="lazy">' : ""}<h2>${esc(nom)} ${p.actif === false ? '<span class="etiquette">terminé</span>' : ""}</h2>
           ${p.description ? `<p>${esc(p.description)}</p>` : ""}
           <p class="ligne-sous">${[p.debut && `Du ${dateCourte(p.debut)}`, p.fin && `au ${dateCourte(p.fin)}`, p.responsable && `Responsable : ${esc(p.responsable)}`].filter(Boolean).join(" ")}</p>
-          <p class="ligne-sous">${pluriel(ins.length, "inscrit")}${ins.length ? ` · progression moyenne ${moy} %` : ""}</p>
+          <p class="ligne-sous">${peut("contenu") ? pluriel(ins.length,"inscrit") + (ins.length ? ` · progression moyenne ${moy} %` : "") : moi ? "Votre inscription" : "Vous n’êtes pas inscrit·e"}</p>
           ${moi ? `<p><span class="etiquette or">Vous êtes inscrit·e : ${esc(moi.statut)} · ${moi.progression || 0} %</span></p><div class="barre"><i style="width:${moi.progression || 0}%"></i></div>` : ""}
           ${moi && pointages.length ? `<p class="aide">Vos présences : ${presences} / ${pointages.length} séances pointées.</p>` : ""}
           ${peut("contenu") && pointages.length ? `<p class="aide">${pluriel(pointages.length, "séance pointée")}</p>` : ""}
-          <h3>Prochaines séances</h3>
+          <h3>Prochaines séances · ${prochaines.length} à venir</h3>
           ${prochaines.length ? `<ul class="liste">${prochaines.map(e => ligneEvt(e)).join("")}</ul>` : '<p class="aide">Aucune séance planifiée.</p>'}
           <p style="display:flex;gap:.4rem;flex-wrap:wrap;margin-top:.6rem">
             ${peut("contenu") ? `<button class="btn btn-sm" data-act="inscrits" data-id="${p.id}">Inscriptions et suivi</button><button class="btn btn-sm btn-ghost" data-act="edit-prog" data-id="${p.id}">Modifier</button>` : ""}
@@ -759,7 +872,7 @@ const VUES = {
         <span class="ligne-actions"><button class="btn btn-sm btn-ghost" data-act="voir-struct" data-id="${s.id}">Membres</button>${peut("admin") ? `<button class="btn btn-sm" data-act="edit-struct" data-id="${s.id}">Modifier</button>` : ""}</span></li>`; }).join("")}</ul></section>`;
     const a = actifs(); const compte = (f) => Object.entries(a.reduce((acc, m) => { const k = f(m) || "Non renseigné"; acc[k] = (acc[k] || 0) + 1; return acc; }, {})).sort((x, y) => y[1] - x[1]);
     const adh = compte((m) => m.adhesion ? m.adhesion.slice(0, 4) : "").sort((x, y) => x[0].localeCompare(y[0]));
-    const pointes = evenementsPointes();
+    const pointes = peut("agenda") ? evenementsPointes() : [];
     const moyenne = pointes.length ? Math.round(pointes.reduce((s, e) => s + D.presences.filter((p) => p.evenement_id === e.id).length, 0) / pointes.length) : 0;
     const complet = a.filter((m) => m.anniv && m.annee && m.lieu_naissance).length;
     return `<h1>Organisation et statistiques</h1>
@@ -782,6 +895,7 @@ const VUES = {
 
   carte() {
     const m = membre(profil.membre_id);
+    if (espaceLimite()) return espacePersonnel();
     return `<h1>Ma carte de membre</h1>
       ${m ? `<section class="carte" style="text-align:center"><canvas id="canvas-carte" class="apercu-carte" width="1016" height="640" aria-label="Carte de membre"></canvas><p id="carte-etat" class="aide" role="status">Préparation de la carte…</p>
         <p style="display:flex;gap:.5rem;flex-wrap:wrap;justify-content:center;margin-top:1rem"><button class="btn btn-or" data-act="carte-telecharger" data-id="${m.id}" disabled>⬇ Télécharger</button><button class="btn btn-ghost" data-act="carte-partager" data-id="${m.id}" disabled>Partager</button></p>
@@ -806,6 +920,7 @@ const VUES = {
         <div class="mon-profil-photo">${photoProfilUrl ? `<img class="avatar-profil" src="${esc(photoProfilUrl)}" alt="Ma photo de profil">` : `<span class="pastille avatar-profil" aria-label="Photo de profil non renseignée">${esc((profil.nom || profil.email || "?")[0].toUpperCase())}</span>`}<div><p>${esc(profil.nom || "")} · ${esc(profil.email)} · <span class="etiquette">${ROLES[role()]}</span></p>
         <form id="form-photo-profil"><label for="photo-profil">Changer ma photo de profil</label><input id="photo-profil" type="file" name="photo" accept="image/jpeg,image/png,image/webp" required><p class="aide">JPEG, PNG ou WebP, 15 Mo maximum. Vérifiez l’aperçu avant d’enregistrer.</p><img id="photo-profil-apercu" class="avatar-profil" alt="Aperçu de la photo choisie" hidden><progress id="photo-profil-progression" aria-label="Envoi de la photo" hidden></progress><button class="btn" type="submit">Enregistrer ma photo</button><p class="aide" id="photo-profil-etat" role="status"></p></form></div></div>
         <p><a class="btn btn-ghost" href="installer.html">Installation Android</a></p>
+        <p><button class="btn btn-ghost" data-act="mfa-config">Double authentification (MFA)</button> <span class="aide">${peut("finances")||peut("admin")?"Recommandée pour les comptes de direction et de trésorerie.":""}</span></p>
         <p class="aide">Dernière mise à jour des données : ${derniereSynchro ? new Date(derniereSynchro).toLocaleString("fr-FR") : "jamais"}${horsLigne ? " (connexion indisponible)" : ""}.</p>
         <p style="display:flex;gap:.5rem;flex-wrap:wrap"><button class="btn btn-ghost" data-act="synchro">↻ Actualiser</button><button class="btn btn-ghost" data-act="mon-nom">Modifier mon nom</button><button class="btn btn-ghost" data-act="changer-mdp">Changer mon mot de passe</button><button class="btn btn-danger" data-act="deconnexion">Se déconnecter</button></p></section>
       <section class="carte"${cache("rappels")}><h2>Rappels sur ce téléphone</h2>
@@ -849,13 +964,18 @@ function ligneAnniv({ m, p }) {
       <button class="btn btn-sm btn-ghost" data-act="affiche" data-id="${m.id}">Affiche</button>
       <button class="btn btn-sm btn-ghost" data-act="voir-voeu" data-id="${m.id}">Message</button></span></li>`;
 }
+function lienMeetEvt(lieu) {
+  const m = String(lieu || "").match(/(?:^|\s)(https:\/\/meet\.google\.com\/[a-z]{3}-[a-z]{4}-[a-z]{3})(?=$|\s)/i);
+  return m ? m[1] : "";
+}
 function ligneEvt(e, complet) {
+  const meet = lienMeetEvt(e.lieu);
   const d = parseISO(e.date); const n = D.presences.filter((p) => p.evenement_id === e.id).length;
   const passe = e.date <= isoJour(aujourdhui());
   return `<li class="ligne"><span class="date-bloc"><b>${d.getDate()}</b><small>${MOIS_COURT[d.getMonth()]}</small></span>
     <div class="ligne-corps">${/\b(?:alpha|aleph)\s*12\b/i.test(String(e.titre||"")) || D.programmes.some(p=>p.id===e.programme_id && /\b(?:alpha|aleph)\s*12\b/i.test(String(p.nom||""))) ? '<img class="alpha12-agenda-logo" src="alpha-12-logo-2027.png" width="48" height="48" alt="Logo officiel ALPHA 12" loading="lazy">' : ""}<p class="ligne-titre">${esc(e.titre)}</p>
-      <p class="ligne-sous">${[e.type && `<span class="etiquette rouge">${esc(e.type)}</span>`, e.heure && esc(e.heure.slice(0, 5) + (e.fin ? " – " + e.fin.slice(0, 5) : "")), e.lieu && esc(e.lieu), (n || e.visiteurs) && `✓ ${pluriel(n, "présent")}${e.visiteurs ? ` + ${pluriel(e.visiteurs, "visiteur")}` : ""}`].filter(Boolean).join(" · ")}</p></div>
-    <span class="ligne-actions"><a class="btn btn-sm btn-wa" href="${lienWaLibre(texteEvt(e))}" target="_blank" rel="noopener" aria-label="Partager sur WhatsApp">WhatsApp</a>
+      <p class="ligne-sous">${[e.type && `<span class="etiquette rouge">${esc(e.type)}</span>`, e.heure && esc(e.heure.slice(0, 5) + (e.fin ? " – " + e.fin.slice(0, 5) : "")), e.lieu && esc(meet ? "Google Meet" : e.lieu), e.description && esc(e.description), peut("agenda") ? ((n || e.visiteurs) && `✓ ${pluriel(n, "présent")}${e.visiteurs ? ` + ${pluriel(e.visiteurs, "visiteur")}` : ""}`) : (D.presences.some(p=>p.evenement_id===e.id && p.membre_id===profil?.membre_id) ? "✓ Votre présence" : "")].filter(Boolean).join(" · ")}</p></div>
+    <span class="ligne-actions">${meet ? `<a class="btn btn-sm" href="${esc(meet)}" target="_blank" rel="noopener noreferrer">Rejoindre la rencontre</a>` : ""}<a class="btn btn-sm btn-wa" href="${lienWaLibre(texteEvt(e))}" target="_blank" rel="noopener" aria-label="Partager sur WhatsApp">WhatsApp</a>
       ${complet && peut("agenda") && passe ? `<button class="btn btn-sm" data-act="pointer" data-id="${e.id}">Pointer</button>` : ""}
       ${complet && peut("agenda") ? `<button class="btn btn-sm" data-act="edit-evt" data-id="${e.id}">Modifier</button>` : ""}</span></li>`;
 }
@@ -871,7 +991,7 @@ function barres(paires, fmt = (n) => n) {
   const max = Math.max(...paires.map((p) => p[1]), 1);
   return `<ul class="barres">${paires.map(([l, n]) => `<li><span class="b-lib">${esc(l)}</span><span class="b-val">${esc(fmt(n))}</span><span class="b-fond"><i style="width:${Math.max(3, (n / max) * 100)}%"></i></span></li>`).join("")}</ul>`;
 }
-const texteEvt = (e) => [`📅 ${e.titre}`, `🗓 ${dateFr(e.date)}${e.heure ? " à " + e.heure.slice(0, 5) : ""}`, e.lieu && `📍 ${e.lieu}`, e.description, `— ${C().nom}`].filter(Boolean).join("\n");
+const texteEvt = (e) => [`📅 ${e.titre}`, `🗓 ${dateFr(e.date)}${e.heure ? " à " + e.heure.slice(0, 5) : ""}`, e.lieu && `📍 ${lienMeetEvt(e.lieu) ? "Google Meet — accès dans SDE Gestion" : e.lieu}`, e.description, `— ${C().nom}`].filter(Boolean).join("\n");
 const texteAnnonce = (a) => `📣 ${a.titre}\n\n${a.texte}\n\n— ${C().nom}`;
 const texteRes = (r) => [`📚 ${r.titre}`, r.auteur && `Par ${r.auteur}`, r.description, r.fichier ? location.origin + "/#bibliotheque" : r.lien, `— ${C().nom}`].filter(Boolean).join("\n");
 const structuresDe = (type) => D.structures.filter((s) => s.type === type).sort((a, b) => (a.ordre || 0) - (b.ordre || 0));
@@ -888,7 +1008,7 @@ function notifBandeau() {
 }
 
 /* ---------- Présences ---------- */
-const evenementsPointes = () => D.evenements.filter((e) => D.presences.some((p) => p.evenement_id === e.id)).sort(triEvt).reverse();
+const evenementsPointes = () => D.evenements.filter((e) => D.seances_pointees.some(p => p.evenement_id === e.id) || D.presences.some((p) => p.evenement_id === e.id)).sort(triEvt).reverse();
 function assiduite(id) {
   const evts = evenementsPointes().slice(0, 10);
   if (!evts.length) return { taux: null, texte: "pas encore de pointage" };
@@ -956,7 +1076,7 @@ const SCHEMAS = {
     ["nom", "Nom", "text", { requis: true }], ["responsable_id", "Responsable", "select", { options: optsMembres() }], ["ordre", "Ordre d'affichage", "number", { min: 0 }],
     ["description", "Description", "textarea"]] }),
   op: () => { const f = D.reglages.finances; return { titre: (x) => (x ? "Modifier l'opération" : "Nouvelle opération"), table: "operations", champs: [
-    ["sens", "Sens", "select", { options: [["entree", "Entrée d'argent"], ["sortie", "Dépense"]], requis: true }], ["categorie", "Catégorie", "select", { options: [...f.entrees, ...f.sorties], requis: true }],
+    ["sens", "Sens", "select", { options: [["entree", "Entrée d'argent"], ["sortie", "Dépense"]], requis: true }], ["categorie", "Catégorie", "select", { options: [...new Set([...f.entrees, "Don spécial", "Cotisation exceptionnelle", ...f.sorties])], requis: true }],
     ["montant", "Montant", "number", { requis: true, min: 0.01, step: 0.01 }],
     ["devise", "Devise", "select", { options: DEVISES, requis: true }], ["moyen", "Moyen de paiement", "select", { options: f.moyens }],
     ["date", "Date", "date", { requis: true }], ["mois", "Mois concerné (cotisation)", "month"],
@@ -986,8 +1106,11 @@ function champHtml([cle, lib, type, o = {}], v) {
 }
 
 function ouvrirForm(sorte, id, init = {}) {
+  if (sorte === "membre" && !peut("membres")) return toast("Accès réservé.");
+  if (sorte === "op" && !peut("finances")) return toast("Opérations réservées à la direction financière.");
   const S = SCHEMAS[sorte](); const x = id ? D[S.table].find((e) => e.id === id) : null;
-  const depart = (x && sorte === "op" ? { ...x, devise: deviseOperation(x) } : x) || Object.assign(["evt", "ann", "res"].includes(sorte) ? { date: isoJour(aujourdhui()) } : sorte === "membre" ? { statut: "Membre" } : sorte === "op" ? { devise: deviseDefaut(), date: isoJour(aujourdhui()) } : {}, init);
+  if (sorte === "membre" && !x) S.champs.find(c=>c[0]==="statut")[3].options=["Aspirant·e"];
+  const depart = (x && sorte === "op" ? { ...x, devise: deviseOperation(x) } : x) || Object.assign(["evt", "ann", "res"].includes(sorte) ? { date: isoJour(aujourdhui()) } : sorte === "membre" ? { statut: "Aspirant·e" } : sorte === "op" ? { devise: deviseDefaut(), date: isoJour(aujourdhui()) } : {}, init);
   $("#fenetre-titre").textContent = S.titre(x);
   $("#fenetre-corps").innerHTML = `<div class="champs">${S.champs.map((c) => champHtml(c, depart[c[0]])).join("")}</div>${sorte === "res" ? formulaireFichier(depart) : ""}`;
   if (sorte === "res") {
@@ -1016,6 +1139,7 @@ function ouvrirForm(sorte, id, init = {}) {
       }
       obj.mois ||= String(obj.date).slice(0, 7);
     }
+    if (sorte === "membre" && !x) obj.statut="Aspirant·e";
     if (sorte === "membre") { obj.maj = new Date().toISOString(); obj.maj_par = session.user.id; }
     if (sorte === "res") { if (await enregistrerRessource(obj,x,form) === false) return false; }
     else await enregistrer(S.table, obj, x && x.id);
@@ -1059,9 +1183,9 @@ function fenetreInfo(titre, html, apres) {
 function ficheMembre(id) {
   const m = membre(id); if (!m) return;
   const a = assiduite(m.id); const ins = D.inscriptions.filter((i) => i.membre_id === m.id).map((i) => (D.programmes.find((p) => p.id === i.programme_id) || {}).nom).filter(Boolean);
-  const infos = [["Statut", m.statut], ["Fonction", m.fonction], ["Matricule", m.matricule], ["Anniversaire", m.anniv && `${jourMois(m.anniv)}${m.annee ? " " + m.annee : ""}`], ["Lieu de naissance", m.lieu_naissance],
+  const infos = [["Statut", m.statut], ["Validation nouvelle recrue", m.date_validation_recrue && dateFr(m.date_validation_recrue)], ["Fonction", m.fonction], ["Matricule", m.matricule], ["Anniversaire", m.anniv && `${jourMois(m.anniv)}${m.annee ? " " + m.annee : ""}`], ["Lieu de naissance", m.lieu_naissance],
     ["Sexe", m.sexe], ["Téléphone", m.telephone], ["E-mail", m.email], ["Implantation", m.implantation], ["Pôle", m.pole], ["Entrée dans le mouvement", m.adhesion && dateFr(m.adhesion)],
-    ["Église d'origine", m.eglise], ["Ville / quartier", m.quartier], ["Assiduité", a.texte], ["Programmes", ins.join(", ")], ["Notes", peut("membres") && m.notes]].filter((x) => x[1]);
+    ["Église d'origine", m.eglise], ["Ville / quartier", m.quartier], ["Assiduité", (peut("membres") || profil.membre_id===id) && a.texte], ["Programmes", (peut("membres") || profil.membre_id===id) && ins.join(", ")], ["Notes", peut("membres") && m.notes]].filter((x) => x[1]);
   fenetreInfo(nomComplet(m), `
     <div class="fiche-tete">${urlPhoto(m) ? `<img src="${esc(urlPhoto(m))}" alt="Photo de ${esc(nomComplet(m))}" class="fiche-photo">` : `<span class="pastille fiche-photo">${esc(initiales(m))}</span>`}
       <div>${m.actif === false ? '<span class="etiquette rouge">Archivé</span>' : ""}<p class="ligne-sous">${esc(m.implantation || "")}</p></div></div>
@@ -1070,6 +1194,7 @@ function ficheMembre(id) {
       ${m.telephone ? `<a class="btn btn-sm btn-wa" href="${lienWa(m.telephone, "")}" target="_blank" rel="noopener">WhatsApp</a><a class="btn btn-sm btn-ghost" href="tel:${esc(String(m.telephone).replace(/\s/g, ""))}">📞 Appeler</a>` : ""}
       <button type="button" class="btn btn-sm btn-ghost" data-act="affiche" data-id="${m.id}">🎂 Affiche</button>
       ${peut("membres") || profil.membre_id === m.id ? `<button type="button" class="btn btn-sm btn-ghost" data-act="carte-membre" data-id="${m.id}">🪪 Carte</button>` : ""}
+      ${peut("admin") ? `<button type="button" class="btn btn-sm" data-act="admission" data-id="${m.id}">Parcours d’admission</button>` : ""}
       ${peut("membres") ? `<button type="button" class="btn btn-sm btn-ghost" data-act="photo" data-id="${m.id}">📷 Photo</button>
         <button type="button" class="btn btn-sm btn-ghost" data-act="lien-fiche" data-id="${m.id}">🔗 Lien « Complète ta fiche »</button>
         <button type="button" class="btn btn-sm" data-act="edit-membre" data-id="${m.id}">Modifier</button>` : ""}
@@ -1119,12 +1244,17 @@ function gererCompte(id) {
   $("#fenetre-corps").innerHTML = `<p><b>${esc(p.nom || "(sans nom)")}</b><br><span class="aide">${esc(p.email)} · inscrit le ${dateCourte(p.cree)}</span></p>
     <label for="cp-role">Rôle</label><select id="cp-role" name="role">${Object.entries(ROLES).map(([k, l]) => `<option value="${k}" ${k === (p.role === "attente" ? "membre" : p.role) ? "selected" : ""}>${l}</option>`).join("")}</select>
     <label for="cp-m">Fiche de membre correspondante</label><select id="cp-m" name="membre"><option value="">— aucune —</option>${actifs().sort(triNom).map((m) => `<option value="${m.id}" ${m.id === suggestion ? "selected" : ""} ${lies.has(m.id) ? "disabled" : ""}>${esc(nomComplet(m))}${lies.has(m.id) ? " (déjà reliée)" : ""}</option>`).join("")}</select>
-    <p class="aide">Vérifiez l'identité de la personne avant de valider. « En attente » retire l'accès.</p>
+    <label class="case"><input type="checkbox" name="finance_autorisee" ${p.finance_autorisee ? "checked" : ""}> Mandat financier exceptionnel (Leader, SG ou TG uniquement)</label>
+    <p class="aide">L’administrateur et le trésorier disposent déjà des droits financiers. N’attribuez ce mandat qu’à un Leader, Secrétaire général ou Trésorier général autorisé. « En attente » retire l’accès.</p>
     ${p.role !== "attente" && p.id !== session.user.id ? `<p><button type="button" class="btn btn-sm btn-ghost" id="cp-mdp">Donner un mot de passe provisoire</button></p>` : ""}`;
   $("#fenetre-ok").textContent = p.role === "attente" ? "Valider" : "Enregistrer";
   $("#fenetre-suppr").hidden = false;
   fenetre(async (form) => {
     const { error } = await sb.rpc("valider_compte", { p_id: id, p_role: form.elements.role.value, p_membre: form.elements.membre.value || null }); if (error) throw error;
+    if (Boolean(p.finance_autorisee) !== Boolean(form.elements.finance_autorisee.checked && form.elements.role.value !== "attente")) {
+      const {error: droitErreur} = await sb.from("profils").update({finance_autorisee: form.elements.finance_autorisee.checked && form.elements.role.value !== "attente"}).eq("id", id);
+      if (droitErreur) throw droitErreur;
+    }
     await recharger(["profils"]); rendre(); toast("Compte mis à jour.");
   }, async () => {
     if (!confirm(`Supprimer le compte de ${p.nom || p.email} ? La personne ne pourra plus se connecter (sa fiche de membre est conservée).`)) return false;
@@ -1456,15 +1586,25 @@ function exporterIcsAnniv() {
   if (!evts.length) { toast("Aucune date d'anniversaire à exporter."); return; }
   telecharger("SDE-anniversaires.ics", ics(evts), "text/calendar"); toast("Fichier créé : ouvrez-le pour l'ajouter à votre agenda.");
 }
+function lignesIcsEvt(e) {
+  const [y,m,d] = e.date.split("-").map(Number);
+  const jour = new Date(Date.UTC(y,m-1,d));
+  const dateTxt = x => x.toISOString().slice(0,10).replace(/-/g,"");
+  if (!e.heure) {
+    const fin = new Date(jour.getTime()+86400000);
+    return [`DTSTART;VALUE=DATE:${dateTxt(jour)}`,`DTEND;VALUE=DATE:${dateTxt(fin)}`];
+  }
+  const heure = h => { const [hh,mm] = h.split(":").map(Number); return (hh*60+mm)*60000; };
+  const deb = new Date(jour.getTime()+heure(e.heure));
+  const fin = e.fin ? new Date(jour.getTime()+heure(e.fin)) : new Date(deb.getTime()+7200000);
+  if (fin <= deb) fin.setUTCDate(fin.getUTCDate()+1);
+  const utc = x => x.toISOString().replace(/[-:]/g,"").replace(/\.\d+/,"");
+  return [`DTSTART:${utc(deb)}`,`DTEND:${utc(fin)}`];
+}
 function exporterIcsEvt() {
   const iso = isoJour(aujourdhui());
   const evts = D.evenements.filter((e) => e.date >= iso).map((e) => {
-    const d = parseISO(e.date); let lignes;
-    if (e.heure) {
-      const [h, mi] = e.heure.split(":"); const deb = `${jourIcs(d)}T${h}${mi}00`;
-      const [hf, mf] = (e.fin || "").split(":"); const fin = e.fin ? `${jourIcs(d)}T${hf}${mf}00` : `${jourIcs(d)}T${pad(Math.min(23, Number(h) + 2))}${mi}00`;
-      lignes = [`DTSTART:${deb}`, `DTEND:${fin}`];
-    } else { const f = new Date(d); f.setDate(f.getDate() + 1); lignes = [`DTSTART;VALUE=DATE:${jourIcs(d)}`, `DTEND;VALUE=DATE:${jourIcs(f)}`]; }
+    const lignes = lignesIcsEvt(e);
     return { uid: `evt-${e.id}@sde-gestion`, titre: e.titre, description: e.description, lieu: e.lieu, lignes, alarme: e.heure ? "-PT2H" : "-PT16H" };
   });
   if (!evts.length) { toast("Aucun événement à venir."); return; }
@@ -1486,20 +1626,22 @@ function exporterOps() {
 }
 function exporter() {
   if (!peut("admin") || horsLigne) return;
-  const d = { application: "SDE Gestion", exporteLe: new Date().toISOString(), ...D }; delete d.profils;
+  const d = { application: "SDE Gestion", exporteLe: new Date().toISOString(), ...D }; delete d.profils; delete d.journal_personnel; delete d.seances_pointees; delete d.demandes_assistance;
   telecharger(`SDE-export-donnees-${isoJour(new Date())}.json`, JSON.stringify(d, null, 2), "application/json"); toast("Export téléchargé. Gardez-le en lieu sûr, car il contient des données personnelles.");
 }
 async function importerAncien() {
   let d; try { d = JSON.parse(localStorage.getItem("sde-gestion-v1") || "{}"); } catch (e) { d = {}; }
-  const cle = (x) => norm(x.titre) + (x.date || "");
-  const ev = (d.evenements || []).filter((e) => e.date && !D.evenements.some((x) => cle(x) === cle(e)));
+  const programmeImporte = x => D.programmes.some(p => p.id === x.programme_id) ? x.programme_id : null;
+  const cle = x => [programmeImporte(x)||"", norm(x.titre), x.date||"", String(x.heure||"").slice(0,5)].join("|");
+  const connues = new Set(D.evenements.map(cle));
+  const ev = (d.evenements || []).filter(e => { if (!e.date || connues.has(cle(e))) return false; connues.add(cle(e)); return true; });
   const rs = (d.ressources || []).filter((r) => !D.ressources.some((x) => norm(x.titre) === norm(r.titre)));
   const an = (d.annonces || []).filter((a) => !D.annonces.some((x) => norm(x.titre) === norm(a.titre)));
   if (!ev.length && !rs.length && !an.length) { toast("Rien de nouveau à reprendre de l'ancienne version."); return; }
   if (!confirm(`Ajouter en ligne : ${pluriel(ev.length, "événement")}, ${pluriel(rs.length, "ressource")}, ${pluriel(an.length, "annonce")} de l'ancienne version ?`)) return;
   const h = (v) => (v ? String(v).slice(0, 5) : null);
   try {
-    if (ev.length) { const r = await sb.from("evenements").insert(ev.map((e) => ({ titre: e.titre || "Événement", date: e.date, heure: h(e.heure), fin: h(e.fin), lieu: e.lieu || null, type: e.type || null, description: e.description || null }))); if (r.error) throw r.error; }
+    if (ev.length) { const r = await sb.from("evenements").insert(ev.map((e) => ({ titre: e.titre || "Événement", date: e.date, heure: h(e.heure), fin: h(e.fin), lieu: e.lieu || null, type: e.type || null, description: e.description || null, programme_id: programmeImporte(e) }))); if (r.error) throw r.error; }
     if (rs.length) { const r = await sb.from("ressources").insert(rs.map((x) => ({ titre: x.titre || "Ressource", type: x.type || "Lien", auteur: x.auteur || null, categorie: x.categorie || null, lien: x.lien || null, description: x.description || null, date: x.date || null }))); if (r.error) throw r.error; }
     if (an.length) { const r = await sb.from("annonces").insert(an.map((a) => ({ titre: a.titre || "Annonce", texte: a.texte || "", date: a.date || isoJour(new Date()) }))); if (r.error) throw r.error; }
     await recharger(["evenements", "ressources", "annonces"]); rendre(); toast("Données de l'ancienne version reprises.");
@@ -1540,11 +1682,24 @@ async function chargerProfil() {
   await actualiserPhotoProfil();
 }
 async function demarrerSession(s) {
-  viderDonnees();
+  viderDonnees(); mfaAttente=s && sb.auth.mfa ? {verification:true}:null;
   session = s;
   horsLigne = false;
   rendre();
   if (!session) return;
+  if (sb.auth.mfa) {
+    const identite=s.user.id;
+    try {
+      const {data,error}=await sb.auth.mfa.getAuthenticatorAssuranceLevel(); if(error)throw error;
+      if(session?.user.id!==identite)return;
+      if(data.nextLevel==="aal2"&&data.currentLevel!=="aal2"){
+        const {data:facteurs,error:err}=await sb.auth.mfa.listFactors();if(err)throw err;
+        if(session?.user.id!==identite)return;
+        mfaAttente={facteur:facteurs.totp?.find(f=>f.status==="verified")?.id||null}; rendre();return;
+      }
+      mfaAttente=null;
+    }catch(e){if(session?.user.id===identite){mfaAttente={facteur:null};rendre();}return;}
+  }
   await synchroniser(true);
   if (profil && !horsLigne && role() !== "attente") verifierRappels();
 }
@@ -1599,6 +1754,30 @@ document.addEventListener("click", async (ev) => {
   if (el.tagName === "LI" && ev.target.closest("a, button") && !ev.target.closest("a, button").dataset.act) return;
   const id = el.dataset.id;
   const A = {
+    "mfa-reessayer": () => demarrerSession(session),
+    "mfa-config": async () => {
+      if(!sb.auth.mfa)return toast("Double authentification indisponible.");
+      const {data,error}=await sb.auth.mfa.listFactors();if(error)throw error;
+      if(data.totp?.some(f=>f.status==="verified"))return fenetreInfo("Double authentification","<p>Votre application d’authentification est déjà associée. Gardez-en l’accès pour vos prochaines connexions.</p>");
+      if(!confirm("Associer une application d’authentification à votre propre compte ? Après vérification, les autres sessions seront déconnectées."))return;
+      const {data:inscription,error:err}=await sb.auth.mfa.enroll({factorType:"totp",friendlyName:"SDE Gestion "+new Date().toISOString().slice(0,10)});if(err)throw err;
+      const secret=inscription.totp.secret, qr=String(inscription.totp.qr_code||"");
+      $("#fenetre-titre").textContent="Activer la double authentification";
+      $("#fenetre-corps").innerHTML=`<p>Scannez le QR avec votre application d’authentification ou saisissez la clé manuellement. Ne partagez pas cette clé.</p>${qr.startsWith("data:image/")?`<img src="${esc(qr)}" width="180" height="180" alt="QR de configuration confidentiel">`:""}<p class="message-apercu" style="overflow-wrap:anywhere">${esc(secret)}</p><label for="mfa-enroll-code">Code à 6 chiffres</label><input id="mfa-enroll-code" name="code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required>`;
+      $("#fenetre-ok").textContent="Activer";$("#fenetre-suppr").hidden=true;
+      fenetre(async f=>{const {error}=await sb.auth.mfa.challengeAndVerify({factorId:inscription.id,code:f.elements.code.value});if(error)throw Error("Code invalide. Réessayez.");$("#fenetre-corps").replaceChildren();toast("Double authentification activée.");});
+      const dlg=$("#fenetre");dlg.addEventListener("close",()=>{if($("#mfa-enroll-code"))$("#fenetre-corps").replaceChildren();},{once:true});
+    },
+    admission: () => ouvrirAdmission(id),
+    "decision-assistance": () => {
+      if(!peut("finances")) return;
+      const d=D.demandes_assistance.find(x=>x.id===id);if(!d)return;
+      $("#fenetre-titre").textContent="Examiner la demande";
+      $("#fenetre-corps").innerHTML=`<p>${esc(d.type)} · ${argent(d.montant_indicatif)}.</p><p class="aide">Le barème n’est pas une décision. Vérifiez la règle d’assistance et les justificatifs. Aucune opération n’est créée.</p><label for="aide-decision">Décision</label><select name="decision" id="aide-decision">${["À examiner","En cours","Acceptée","Refusée","Annulée"].map(v=>`<option ${v===d.statut?"selected":""}>${v}</option>`).join("")}</select>`;
+      $("#fenetre-ok").textContent="Enregistrer";$("#fenetre-suppr").hidden=true;
+      fenetre(async f=>{if(!confirm("Enregistrer cette décision sans créer de versement ?"))return false;await enregistrer("demandes_assistance",{statut:f.elements.decision.value},id);rendre();toast("Décision enregistrée.");});
+    },
+    "suppr-journal": async () => { if (!confirm("Supprimer ce bilan privé ?")) return; await supprimer("journal_personnel",id);rendre();toast("Bilan supprimé."); },
     aller: () => { if ($("#fenetre").open) $("#fenetre").close(); if (el.dataset.onglet) filtres.reglages.onglet = el.dataset.onglet; aller(el.dataset.v); },
     "onglet-reglages": () => { filtres.reglages.onglet = el.dataset.v; rendre(); $(`[data-act="onglet-reglages"][data-v="${el.dataset.v}"]`)?.focus(); },
     "auth-mode": () => { modeAuth = el.dataset.v; rendre(); },
@@ -1625,7 +1804,7 @@ document.addEventListener("click", async (ev) => {
     "voir-struct": () => { const s = D.structures.find((x) => x.id === id); const l = membresDe(s).sort(triNom); fenetreInfo(s.nom, l.length ? `<ul class="liste">${l.map((m) => `<li class="ligne cliquable" data-act="fiche-membre" data-id="${m.id}">${pastille(m)}<div class="ligne-corps"><p class="ligne-titre">${esc(nomComplet(m))}</p><p class="ligne-sous">${esc(m.fonction || m.statut || "")}</p></div></li>`).join("")}</ul>` : `<p class="vide">Aucun membre rattaché pour l'instant. Renseignez le pôle ou l'implantation dans les fiches.</p>`); },
     "ajout-op": () => ouvrirForm("op", null, { sens: el.dataset.v, date: isoJour(aujourdhui()), mois: filtres.finances.mois }), "edit-op": () => ouvrirForm("op", id),
     "ajout-cotis": () => ouvrirForm("op", null, { sens: "entree", devise: "XOF", categorie: "Cotisation", membre_id: id, date: isoJour(aujourdhui()), mois: filtres.finances.mois,
-      montant: Math.max(0, D.reglages.finances.cotisationMensuelle - cotisationPayee(id, filtres.finances.mois)) || "" }),
+      montant: Math.max(0, (cotisationAttendue(membre(id), filtres.finances.mois) || 0) - cotisationPayee(id, filtres.finances.mois)) || "" }),
     "historique-cotis": () => {
       if (!peut("finances")) return;
       const operations = D.operations.filter(o => o.membre_id === id && o.categorie === "Cotisation");
@@ -1692,12 +1871,27 @@ document.addEventListener("change", (ev) => {
   if (t.id === "fin-mois" && t.value) { filtres.finances.mois = t.value; rendre(); }
   if (t.id === "pref-jours") { prefs.rappelJours = Number(t.value); sauverPrefs(); toast("Enregistré."); }
   if (t.id === "x-sens") {
-    const f = D.reglages.finances; const sel = $("#x-categorie"); const liste = t.value === "sortie" ? f.sorties : f.entrees;
+    const f = D.reglages.finances; const sel = $("#x-categorie"); const liste = t.value === "sortie" ? f.sorties : [...new Set([...f.entrees,"Don spécial","Cotisation exceptionnelle"])];
     sel.innerHTML = `<option value="">—</option>` + liste.map((c) => `<option>${esc(c)}</option>`).join("");
   }
 });
 document.addEventListener("submit", async (ev) => {
   const f = ev.target;
+  if (f.id === "form-mfa") {
+    ev.preventDefault();const b=f.querySelector("button");if(b.disabled||!mfaAttente?.facteur)return;
+    b.disabled=true;try{const {error}=await sb.auth.mfa.challengeAndVerify({factorId:mfaAttente.facteur,code:f.elements.code.value});if(error)throw error;const {data}=await sb.auth.getSession();await demarrerSession(data.session);}catch(e){if(f.isConnected)$("#mfa-message").textContent="Code incorrect ou expiré. Réessayez.";}finally{b.disabled=false;}return;
+  }
+  if (f.id === "form-assistance") {
+    ev.preventDefault(); const m=membre(profil?.membre_id),b=f.querySelector("button[type=submit]"); if(!m||b.disabled)return;
+    if(!confirm("Transmettre cette demande à la direction habilitée ?"))return;
+    b.disabled=true;try{await enregistrer("demandes_assistance",{membre_id:m.id,type:f.elements.type.value,date_evenement:f.elements.date.value});rendre();toast("Demande transmise à la direction.");}catch(e){erreur(e,"Demande");}finally{b.disabled=false;}return;
+  }
+  if (f.id === "form-journal") {
+    ev.preventDefault(); const b=f.querySelector("button[type=submit]"); if(b.disabled)return;
+    const obj=Object.fromEntries(JOURNAL_DIMENSIONS.map(([k])=>[k,f.elements[k].value?Number(f.elements[k].value):null]));
+    if(Object.values(obj).every(v=>v===null)){toast("Renseignez au moins une dimension.");return;}
+    b.disabled=true;try{await enregistrer("journal_personnel",obj);rendre();toast("Bilan privé enregistré.");}catch(e){erreur(e,"Bilan privé");}finally{b.disabled=false;}return;
+  }
   if (f.id === "form-auth") { ev.preventDefault(); return soumettreAuth(f); }
   if (f.id === "form-photo-profil") {
     ev.preventDefault(); const b = f.querySelector("button[type=submit]"); if (b.disabled) return;

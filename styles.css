@@ -429,3 +429,25 @@ h1, h2, h3, .stat b, .heros .grand, .date-bloc b, .compte, .annee-apercu b, .bil
 .alpha12-programme-logo,.alpha12-agenda-logo{display:block;object-fit:contain;background:#fff;border-radius:8px;padding:4px;max-width:100%;height:auto;aspect-ratio:1}
 .alpha12-programme-logo{width:96px;margin:0 0 .5rem}
 .alpha12-agenda-logo{width:48px;margin:0 0 .25rem}
+
+/* SDE · tableau de bord privé, lisible et sobre */
+.espace-heros{background:linear-gradient(130deg,#10253e,#1b405b);color:#fff;border-color:#38566b}
+.espace-heros h1{color:#fff;font-size:clamp(1.65rem,4vw,2.6rem);margin:.5rem 0}
+.espace-heros p{color:#f2f5f7}
+.indicateurs{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,175px),1fr));gap:.8rem;margin:.8rem 0}
+.indicateur{background:var(--fond-carte,#fff);border:1px solid #c9d5dd;border-radius:14px;padding:.85rem;min-width:0;color:#142a3e}
+.indicateur p{display:flex;align-items:center;gap:.5rem;font-size:.9rem;line-height:1.4;margin:0 0 .35rem}
+.indicateur b{display:block;font-size:clamp(1.1rem,3vw,1.55rem);line-height:1.3;overflow-wrap:anywhere}
+.voyant{width:11px;height:11px;flex:0 0 11px;border-radius:50%;background:#64748b;box-shadow:0 0 0 4px #64748b22}
+.voyant.vert{background:#087b50;box-shadow:0 0 0 4px #087b5028}
+.voyant.ambre{background:#a86300;box-shadow:0 0 0 4px #a8630028}
+.voyant.soutien{background:#a33437;box-shadow:0 0 0 4px #a3343728}
+.journal-indicateur>.indicateur{border:0;padding:0;background:transparent}
+.courbe-personnelle{width:100%;max-width:560px;height:auto;display:block;color:#146b75;margin:0 auto}
+.courbe-grille{stroke:#c9d5dd;stroke-width:1;fill:none;stroke-dasharray:4 4}
+.courbe-ligne{stroke:currentColor;stroke-width:3;fill:none;stroke-linecap:round;stroke-linejoin:round}
+.courbe-point{fill:currentColor;stroke:white;stroke-width:1}
+.courbe-legende{display:flex;justify-content:space-between;gap:.8rem;flex-wrap:wrap;font-size:.8rem;color:#536476}
+.courbe-details{font-size:.85rem;margin-top:.4rem}
+#form-journal{margin:1.2rem 0}#form-journal .btn{min-height:44px;margin-top:.6rem}
+.case input[type=checkbox]{width:24px;height:24px;flex-shrink:0}
