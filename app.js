@@ -12,7 +12,7 @@ const JOURS = ["dimanche", "lundi", "mardi", "mercredi", "jeudi", "vendredi", "s
 const STATUTS = ["Leader", "Co-leader", "Responsable", "Membre", "Aspirant·e", "Membre d'honneur"];
 const TYPES_EVT = ["Culte", "Prière et intercession", "Formation", "Conférence", "Évangélisation", "Réunion", "Social", "Autre"];
 const TYPES_RES = ["Enseignement", "Livre", "Document", "Audio", "Vidéo", "Image", "Lien", "Chant"];
-const ROLES = { admin: "Administrateur", responsable: "Responsable", tresorier: "Trésorier", membre: "Membre", attente: "En attente" };
+const ROLES = { admin: "Administrateur", responsable: "Responsable", tresorier: "SG / TG (finances)", membre: "Membre", aspirant: "Aspirant", attente: "En attente" };
 
 /* Versets du jour — Louis Segond 1910 */
 const VERSETS = [
@@ -57,13 +57,15 @@ const REGLAGES_DEFAUT = {
     cotisation: "Bonjour {prenom}, petit rappel fraternel : ta cotisation au {mouvement} pour {mois} est attendue. Merci pour ta fidélité !"
   },
   finances: { devise: "XOF", cotisationMensuelle: 1000, moyens: ["Espèces", "Orange Money", "MTN MoMo", "Wave", "Moov Money", "Virement"],
-    entrees: ["Cotisation", "Offrande", "Dîme", "Don", "Vente", "Autre entrée"], sorties: ["Loyer et charges", "Transport", "Logistique", "Social et humanitaire", "Communication", "Événement", "Autre dépense"] }
+    entrees: ["Cotisation", "Cotisation exceptionnelle", "Don spécial", "Offrande", "Dîme", "Don", "Vente", "Autre entrée"], sorties: ["Loyer et charges", "Transport", "Logistique", "Social et humanitaire", "Communication", "Événement", "Autre dépense"] }
 };
 
-const TABLES = ["membres", "evenements", "presences", "ressources", "annonces", "prieres", "priants", "programmes", "inscriptions", "structures", "operations", "reglages", "profils"];
-const vide = () => ({ membres: [], evenements: [], presences: [], ressources: [], annonces: [], prieres: [], priants: [], programmes: [], inscriptions: [], structures: [], operations: [], profils: [], reglages: JSON.parse(JSON.stringify(REGLAGES_DEFAUT)) });
+const TABLES = ["membres", "evenements", "presences", "ressources", "annonces", "prieres", "priants", "programmes", "inscriptions", "structures", "operations", "reglages", "profils", "comptages", "bilans"];
+const vide = () => ({ membres: [], evenements: [], presences: [], ressources: [], annonces: [], prieres: [], priants: [], programmes: [], inscriptions: [], structures: [], operations: [], profils: [], comptages: [], bilans: [], reglages: JSON.parse(JSON.stringify(REGLAGES_DEFAUT)) });
 
 /* ---------- État ---------- */
+const SANS_DROIT = { finances: false, super_admin: false };
+let droits = SANS_DROIT;
 let session = null, profil = null, D = vide(), horsLigne = false, derniereSynchro = 0;
 let photoProfilUrl = "";
 const photos = new Map(); // chemin -> URL signée et son expiration
@@ -76,9 +78,9 @@ try { sauverPrefs(); } catch (_) {}
 const C = () => D.reglages.mouvement;
 
 const role = () => (profil && profil.role) || "attente";
-const peut = (quoi) => ({
+const peut = (quoi) => quoi === "finances" ? droits.finances === true : quoi === "superAdmin" ? droits.super_admin === true : ({
   membres: ["admin", "responsable"], agenda: ["admin", "responsable"], contenu: ["admin", "responsable"],
-  finances: ["admin", "tresorier"], admin: ["admin"], voirComptes: ["admin", "responsable"]
+  admin: ["admin"], voirComptes: ["admin", "responsable"]
 }[quoi] || []).includes(role());
 
 /* ---------- Outils ---------- */
@@ -172,7 +174,7 @@ function erreur(e, quoi) {
   console.error(e);
   const msg = String((e && (e.message || e.error_description)) || e || "");
   if (/fetch|network|Failed/i.test(msg)) toast(`${quoi} impossible : pas de connexion Internet.`);
-  else if (/row-level|permission|réservé|42501/i.test(msg)) toast(`${quoi} : vous n'avez pas l'autorisation.`);
+  else if (/row-level|permission|réservé|autorisée|42501/i.test(msg)) toast(`${quoi} : vous n'avez pas l'autorisation.`);
   else toast(`${quoi} impossible : ${msg.slice(0, 120)}`);
 }
 
@@ -185,7 +187,8 @@ try {
 } catch (_) {}
 
 const REQUETES = {
-  membres: () => peut("membres") ? sb.from("membres").select("*").order("nom") : sb.rpc("lire_repertoire_sde"),
+  // Un aspirant ne reçoit que sa propre fiche.
+  membres: () => peut("membres") || role() === "aspirant" ? sb.from("membres").select("*").order("nom") : sb.rpc("lire_repertoire_sde"),
   evenements: () => sb.from("evenements").select("*").order("date"),
   presences: () => sb.from("presences").select("*"),
   ressources: () => sb.from("ressources").select("*").order("date", { ascending: false }),
@@ -197,26 +200,46 @@ const REQUETES = {
   structures: () => sb.from("structures").select("*").order("ordre"),
   operations: () => sb.from("operations").select("*").order("date", { ascending: false }),
   reglages: () => sb.from("reglages").select("*"),
+  comptages: () => sb.rpc("compte_presences"),
+  bilans: () => sb.from("bilans_personnels").select("*").order("semaine"),
   profils: () => peut("voirComptes") ? sb.from("profils").select("*").order("cree", { ascending: false }) : Promise.resolve({ data: profil ? [profil] : [] })
 };
+const estErreurReseau = (e) => !navigator.onLine || /fetch|network|load failed/i.test(String(e?.message || e || ""));
+/** Recharge des tables. Une table en échec garde ses dernières données ; les autres sont mises à jour. */
 async function recharger(tables = TABLES) {
   const identite = session?.user.id;
   const version = versionDonnees;
-  const res = await Promise.all(tables.map(t => REQUETES[t]()));
+  const res = await Promise.all(tables.map(async (t) => { try { return await REQUETES[t](); } catch (error) { return { error }; } }));
   if (session?.user.id !== identite || version !== versionDonnees) return;
-  const echec = res.find(r => r.error);
-  if (echec) throw echec.error;
+  const echecs = [];
   res.forEach((r, i) => {
     const t = tables[i];
+    if (r.error) { echecs.push(r.error); return; }
     if (t === "reglages") {
       const base = JSON.parse(JSON.stringify(REGLAGES_DEFAUT));
       for (const row of r.data || []) base[row.cle] = Object.assign(base[row.cle] || {}, row.valeur);
       D.reglages = base;
     } else D[t] = r.data || [];
   });
+  if (echecs.length) console.error("Tables non mises à jour", echecs);
+  if (echecs.length === tables.length || echecs.some(estErreurReseau)) throw echecs[0];
+  donneesPartielles = echecs.length > 0;
   horsLigne = false;
   derniereSynchro = Date.now();
-  if (tables.includes("membres")) await chargerPhotos();
+  afficherReseau();
+  if (tables.includes("membres")) await chargerPhotos().catch(() => {});
+}
+/** Après une écriture réussie, un échec de relecture ne doit pas faire croire que l'enregistrement a échoué. */
+async function relire(tables) {
+  try { await recharger(tables); }
+  catch (e) { if (estErreurReseau(e)) horsLigne = true; afficherReseau(); }
+}
+let donneesPartielles = false;
+/** Bandeau de connexion : il s'affiche sans toucher à la page ni au formulaire ouvert. */
+function afficherReseau() {
+  const texte = !session ? "" : horsLigne ? "Hors ligne : votre saisie est conservée. Enregistrez-la au retour de la connexion."
+    : donneesPartielles ? "Une partie des données n'a pas pu être actualisée." : "";
+  document.querySelectorAll(".bandeau-reseau").forEach((b) => { if (b.textContent !== texte) b.textContent = texte; b.hidden = !texte; });
 }
 let versionDonnees = 0;
 function viderDonnees() {
@@ -224,24 +247,27 @@ function viderDonnees() {
   D = vide();
   derniereSynchro = 0;
   profil = null;
+  droits = SANS_DROIT;
+  donneesPartielles = false;
   photoProfilUrl = "";
   photos.clear();
   const dialogue = $("#fenetre");
   if (dialogue?.open) dialogue.close();
   if (dialogue) $("#fenetre-corps").replaceChildren();
 }
-let synchronisation = null;
+let synchronisation = null, saisieEnCours = false, echecChargement = false;
 async function synchroniser(silencieux) {
   if (!session) return;
   const version = versionDonnees;
   if (synchronisation?.version === version) return synchronisation.travail;
   const travail = (async () => {
     let droitsModifies = false;
+    echecChargement = false;
     try {
-      const precedent = profil;
+      const precedent = profil, finances = droits.finances;
       await chargerProfil();
       if (version !== versionDonnees) return;
-      droitsModifies = !profil || profil.role !== precedent?.role || profil.membre_id !== precedent?.membre_id;
+      droitsModifies = !profil || profil.role !== precedent?.role || profil.membre_id !== precedent?.membre_id || droits.finances !== finances;
       if (droitsModifies) {
         if ($("#fenetre").open) $("#fenetre").close();
         $("#fenetre-corps").replaceChildren();
@@ -250,20 +276,23 @@ async function synchroniser(silencieux) {
       }
       horsLigne = false;
       if (profil && role() !== "attente") {
-        if (!$("#onglets").childElementCount) construireOnglets();
+        if (droitsModifies || !$("#onglets").childElementCount) construireOnglets();
         await recharger();
       } else {
         derniereSynchro = Date.now();
       }
     } catch (e) {
       if (version !== versionDonnees) return;
-      viderDonnees();
-      horsLigne = true;
+      // Les données déjà affichées et la saisie en cours restent en place.
+      if (estErreurReseau(e)) horsLigne = true; else donneesPartielles = true;
+      echecChargement = !derniereSynchro;
+      afficherReseau();
       if (!silencieux) erreur(e, "Mise à jour");
+      if (derniereSynchro) return;
     }
-    const formulaireActif = document.activeElement?.closest("#contenu form") || $("#photo-profil")?.files.length;
-    if (horsLigne || droitsModifies || !silencieux || !formulaireActif || role() === "attente") {
-      if (version === versionDonnees || horsLigne) rendre();
+    const formulaireActif = saisieEnCours || document.activeElement?.closest("#contenu form") || $("#photo-profil")?.files.length;
+    if (droitsModifies || !silencieux || !formulaireActif || role() === "attente") {
+      if (version === versionDonnees) rendre();
     }
   })();
   synchronisation = { version, travail };
@@ -285,12 +314,12 @@ async function enregistrer(table, obj, id) {
   const q = id ? sb.from(table).update(obj).eq("id", id) : sb.from(table).insert(obj);
   const { error } = await q;
   if (error) throw error;
-  await recharger([table]);
+  await relire([table]);
 }
 async function supprimer(table, id) {
   const { error } = await sb.from(table).delete().eq("id", id);
   if (error) throw error;
-  await recharger([table]);
+  await relire([table]);
 }
 
 /* ---------- Navigation ---------- */
@@ -307,6 +336,7 @@ const ICONES = {
   annonces: '<path d="M3.5 10v4h3l8 4.5v-13l-8 4.5z"/><path d="M6.5 14l1.5 6h2.5l-1-5.4"/><path d="M18 9a4 4 0 0 1 0 6"/>',
   organisation: '<path d="M3 20.5h18"/><path d="M4 9.5h16L12 4z"/><path d="M6.5 9.5v8M10 9.5v8M14 9.5v8M17.5 9.5v8"/>',
   carte: '<rect x="2.5" y="5" width="19" height="14" rx="2"/><circle cx="8.5" cy="11" r="2.2"/><path d="M5.3 16c.5-1.6 1.7-2.4 3.2-2.4s2.7.8 3.2 2.4"/><path d="M14.5 10h4M14.5 13.5h3"/>',
+  espace: '<path d="M3 20h18"/><path d="M4 15l5-5 4 3 7-8"/><path d="M15.5 5H20v4.5"/>',
   reglages: '<circle cx="12" cy="12" r="3"/><path d="M12 2.8v2.6M12 18.6v2.6M2.8 12h2.6M18.6 12h2.6M5.5 5.5l1.9 1.9M16.6 16.6l1.9 1.9M5.5 18.5l1.9-1.9M16.6 7.4l1.9-1.9"/>',
   plus: '<circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/>',
   fermer: '<path d="M6 6l12 12M18 6 6 18"/>'
@@ -315,7 +345,7 @@ const icone = (k, cls = "ico") => `<svg class="${cls}" viewBox="0 0 24 24" aria-
 
 /* ---------- Navigation ---------- */
 const ONGLETS = [
-  ["accueil", "Accueil"], ["membres", "Membres"], ["anniversaires", "Anniversaires"], ["agenda", "Agenda"],
+  ["accueil", "Accueil"], ["espace", "Mon espace"], ["membres", "Membres"], ["anniversaires", "Anniversaires"], ["agenda", "Agenda"],
   ["prieres", "Prières"], ["finances", "Finances"], ["bibliotheque", "Bibliothèque"], ["programmes", "Programmes"],
   ["annonces", "Annonces"], ["organisation", "Organisation"], ["carte", "Ma carte"], ["reglages", "Réglages"]
 ];
@@ -326,19 +356,22 @@ const GROUPES = [
   ["Communauté", ["membres", "anniversaires", "prieres", "annonces"]],
   ["Activités", ["agenda", "programmes", "bibliotheque"]],
   ["Gestion", ["finances", "organisation"]],
-  ["Mon espace", ["carte", "reglages"]]
+  ["Personnel", ["espace", "carte", "reglages"]]
 ];
 /** Barre du bas sur téléphone : quatre rubriques fréquentes + « Plus ». */
-const BARRE_BAS = ["accueil", "membres", "agenda", "finances"];
+const barreBas = () => peut("finances") ? ["accueil", "membres", "agenda", "finances"] : role() === "aspirant" ? ["accueil", "espace", "agenda", "programmes"] : ["accueil", "espace", "membres", "agenda"];
+/** Rubriques ouvertes au compte connecté. La base applique les mêmes limites. */
+const ASPIRANT = ["accueil", "espace", "agenda", "programmes", "annonces", "reglages"];
+const voit = (v) => role() === "aspirant" ? ASPIRANT.includes(v) : v !== "finances" || peut("finances");
 let vue = "accueil";
-const filtres = { membres: { q: "", statut: "", implantation: "", completude: "", archives: false }, biblio: { q: "", type: "" }, agenda: { passes: false }, finances: { mois: isoMois(new Date()) }, reglages: { onglet: "compte" } };
+const filtres = { membres: { q: "", statut: "", implantation: "", completude: "", archives: false }, biblio: { q: "", type: "" }, agenda: { passes: false }, finances: { mois: isoMois(new Date()) }, espace: { annee: String(new Date().getFullYear()) }, reglages: { onglet: "compte" } };
 
 function construireOnglets() {
-  const bouton = (v, cls = "") => `<button type="button" data-vue="${v}" class="${cls}${v === vue ? " actif" : ""}" ${v === vue ? 'aria-current="page"' : ""}>${icone(v)}<span>${titreVue(v)}</span></button>`;
-  const groupes = GROUPES.map(([titre, vues]) => `<div class="nav-groupe">${titre ? `<p class="nav-titre">${titre}</p>` : ""}${vues.map((v) => bouton(v)).join("")}</div>`).join("");
+  const bouton = (v, cls = "", court = false) => `<button type="button" data-vue="${v}" class="${cls}${v === vue ? " actif" : ""}" ${v === vue ? 'aria-current="page"' : ""}>${icone(v)}<span>${court ? titreVue(v).replace("Mon espace", "Espace") : titreVue(v)}</span></button>`;
+  const groupes = GROUPES.map(([titre, vues]) => [titre, vues.filter(voit)]).filter(([, vues]) => vues.length).map(([titre, vues]) => `<div class="nav-groupe">${titre ? `<p class="nav-titre">${titre}</p>` : ""}${vues.map((v) => bouton(v)).join("")}</div>`).join("");
   $("#onglets").innerHTML = groupes;
   $("#panneau-plus-liste").innerHTML = groupes;
-  $("#barre-bas").innerHTML = BARRE_BAS.map((v) => bouton(v)).join("")
+  $("#barre-bas").innerHTML = barreBas().map((v) => bouton(v, "", true)).join("")
     + `<button type="button" id="btn-plus" aria-haspopup="dialog" aria-controls="panneau-plus" aria-expanded="false">${icone("plus")}<span>Plus</span></button>`;
   marquerActif(vue);
 }
@@ -347,7 +380,7 @@ function marquerActif(v) {
     const actif = b.dataset.vue === v; b.classList.toggle("actif", actif);
     if (actif) b.setAttribute("aria-current", "page"); else b.removeAttribute("aria-current");
   });
-  const plus = $("#btn-plus"); if (plus) plus.classList.toggle("actif", !BARRE_BAS.includes(v));
+  const plus = $("#btn-plus"); if (plus) plus.classList.toggle("actif", !barreBas().includes(v));
 }
 function ouvrirPlus(ouvrir) {
   const p = $("#panneau-plus"); if (!p) return;
@@ -355,7 +388,8 @@ function ouvrirPlus(ouvrir) {
   $("#btn-plus")?.setAttribute("aria-expanded", ouvrir ? "true" : "false");
 }
 function aller(v) {
-  if (!VUES[v]) v = "accueil";
+  if (v === "finances" && !peut("finances")) v = "espace";
+  if (!VUES[v] || !voit(v)) v = "accueil";
   vue = v;
   marquerActif(v);
   ouvrirPlus(false);
@@ -363,16 +397,19 @@ function aller(v) {
   rendre(); $("#contenu").focus({ preventScroll: true }); window.scrollTo(0, 0);
 }
 function rendre() {
+  saisieEnCours = false;
+  afficherReseau();
+  if (profil && role() !== "attente" && derniereSynchro && !voit(vue)) { vue = vue === "finances" ? "espace" : "accueil"; history.replaceState(null, "", "#" + vue); marquerActif(vue); }
   $("#nom-court").textContent = C().nomCourt || "SDE";
   const connecte = session && profil && role() !== "attente";
   $("#onglets").hidden = !connecte;
   $("#barre-bas").hidden = !connecte;
   if (!connecte) ouvrirPlus(false);
   document.body.classList.toggle("connecte", !!connecte);
-  $("#etat").innerHTML = connecte ? `${horsLigne ? '<span class="hors-ligne">Hors ligne</span>' : ""}<button class="btn-icone" data-act="aller" data-v="reglages" title="Mon compte">${photoProfilUrl ? `<img class="avatar-entete" src="${esc(photoProfilUrl)}" alt="">` : ""}${esc(profil.nom || profil.email || "Compte")}</button>` : "";
+  $("#etat").innerHTML = connecte ? `<button class="btn-icone" data-act="aller" data-v="reglages" title="Mon compte">${photoProfilUrl ? `<img class="avatar-entete" src="${esc(photoProfilUrl)}" alt="">` : ""}${esc(profil.nom || profil.email || "Compte")}</button>` : "";
   if (location.hash.startsWith("#fiche/")) { $("#contenu").innerHTML = PAGES.fiche(); return; }
   if (!session) { $("#contenu").innerHTML = PAGES.connexion(); return; }
-  if (!profil && horsLigne) {
+  if (!profil && echecChargement) {
     $("#contenu").innerHTML = `<section class="carte auth"><h1>Connexion requise</h1><p>Reconnectez-vous à Internet pour afficher les données SDE.</p><button class="btn" data-act="synchro">Réessayer</button></section>`;
     return;
   }
@@ -383,8 +420,8 @@ function rendre() {
     return;
   }
   if (role() === "attente") { $("#contenu").innerHTML = PAGES.attente(); return; }
-  if (!derniereSynchro && !D.membres.length) {
-    $("#contenu").innerHTML = horsLigne ? `<section class="carte auth"><h1>Données indisponibles</h1><p>La dernière synchronisation n’a pas abouti. Vérifiez la connexion.</p><button class="btn" data-act="synchro">Réessayer</button></section>` : `<p class="vide" role="status">Chargement des données…</p>`; return;
+  if (!derniereSynchro) {
+    $("#contenu").innerHTML = echecChargement ? `<section class="carte auth"><h1>Données indisponibles</h1><p>La dernière synchronisation n’a pas abouti. Vérifiez la connexion.</p><button class="btn" data-act="synchro">Réessayer</button></section>` : `<p class="vide" role="status">Chargement des données…</p>`; return;
   }
   const actif = document.activeElement; const garde = actif && actif.id && $("#contenu").contains(actif) && /INPUT|TEXTAREA/.test(actif.tagName) ? { id: actif.id, v: actif.value, pos: actif.selectionStart } : null;
   $("#contenu").innerHTML = (VUES[vue] || VUES.accueil)();
@@ -429,7 +466,7 @@ const PAGES = {
       <img src="logo-sde.png" alt="" width="90" height="92" class="auth-logo">
       <h1>Compte en attente de validation</h1>
       <p>Bienvenue ${esc(profil.nom || "")} ! Votre compte (${esc(profil.email)}) a bien été créé.</p>
-      <p>Un responsable du mouvement doit maintenant le valider. Vous aurez alors accès à la liste des membres, aux anniversaires, à l'agenda et à toutes les ressources.</p>
+      <p>Un responsable du mouvement doit maintenant le valider. Il vous appellera pour confirmer votre identité. Vous aurez alors accès à votre espace personnel et à l'agenda.</p>
       <p style="display:flex;gap:.5rem;flex-wrap:wrap;justify-content:center"><button class="btn" data-act="actualiser-profil">Vérifier à nouveau</button><button class="btn btn-ghost" data-act="deconnexion">Se déconnecter</button></p>
     </section>`;
   },
@@ -481,8 +518,8 @@ function membresFiltres() {
 /* ---------- Vues de l'application ---------- */
 const VUES = {
   accueil() {
-    const auj = anniversairesAVenir(0);
-    const bientot = anniversairesAVenir(Number(prefs.rappelJours) || 7).filter((x) => x.p.dans > 0);
+    const auj = voit("anniversaires") ? anniversairesAVenir(0) : [];
+    const bientot = !voit("anniversaires") ? [] : anniversairesAVenir(Number(prefs.rappelJours) || 7).filter((x) => x.p.dans > 0);
     const f = fondationInfo(); const iso = isoJour(aujourdhui());
     const evts = D.evenements.filter((e) => e.date >= iso).sort(triEvt).slice(0, 4);
     const moisCourant = pad(new Date().getMonth() + 1);
@@ -495,8 +532,9 @@ const VUES = {
       peut("agenda") && !evtJour ? `<button class="btn btn-ghost" data-act="ajout-evt">${icone("agenda")} Nouvel événement</button>` : "",
       peut("finances") ? `<button class="btn btn-ghost" data-act="ajout-op" data-v="entree">${icone("finances")} Enregistrer une entrée</button>` : "",
       peut("membres") ? `<button class="btn btn-ghost" data-act="ajout-membre">${icone("membres")} Nouveau membre</button>` : "",
-      `<button class="btn btn-ghost" data-act="aller" data-v="prieres">${icone("prieres")} Déposer un sujet de prière</button>`,
-      `<button class="btn btn-ghost" data-act="aller" data-v="carte">${icone("carte")} Ma carte de membre</button>`
+      peut("finances") ? "" : `<button class="btn" data-act="aller" data-v="espace">${icone("espace")} Mon espace</button>`,
+      voit("prieres") ? `<button class="btn btn-ghost" data-act="aller" data-v="prieres">${icone("prieres")} Déposer un sujet de prière</button>` : `<button class="btn btn-ghost" data-act="aller" data-v="programmes">${icone("programmes")} Les programmes</button>`,
+      voit("carte") ? `<button class="btn btn-ghost" data-act="aller" data-v="carte">${icone("carte")} Ma carte de membre</button>` : ""
     ].filter(Boolean).slice(0, 4);
     const prieresOuvertes = D.prieres.filter((p) => !p.exaucee).length;
     let heros;
@@ -515,21 +553,21 @@ const VUES = {
       ${auj.length ? `<section class="carte alerte"><h2>🎂 Anniversaire${auj.length > 1 ? "s" : ""} aujourd'hui</h2><ul class="liste">${auj.map(ligneAnniv).join("")}</ul></section>` : ""}
       <section class="carte verset"><p class="verset-titre">Verset du jour</p><blockquote>« ${esc(verset)} »</blockquote><p class="verset-ref">${esc(ref)} <small>(Louis Segond 1910)</small> <button class="btn btn-sm btn-ghost" data-act="partager-verset">Partager</button></p></section>
       <div class="grille" style="margin:1rem 0">
-        <button class="carte stat" data-act="aller" data-v="membres"><b>${actifs().length}</b><span>${actifs().length > 1 ? "membres actifs" : "membre actif"}</span></button>
-        <button class="carte stat" data-act="aller" data-v="anniversaires"><b>${nbAnnivMois}</b><span>${nbAnnivMois > 1 ? "anniversaires" : "anniversaire"} en ${MOIS[new Date().getMonth()]}</span></button>
+        ${!voit("membres") ? "" : `<button class="carte stat" data-act="aller" data-v="membres"><b>${actifs().length}</b><span>${actifs().length > 1 ? "membres actifs" : "membre actif"}</span></button>
+        <button class="carte stat" data-act="aller" data-v="anniversaires"><b>${nbAnnivMois}</b><span>${nbAnnivMois > 1 ? "anniversaires" : "anniversaire"} en ${MOIS[new Date().getMonth()]}</span></button>`}
         <button class="carte stat" data-act="aller" data-v="agenda"><b>${nbEvtAVenir}</b><span>${nbEvtAVenir > 1 ? "événements à venir" : "événement à venir"}</span></button>
-        <button class="carte stat" data-act="aller" data-v="prieres"><b>${prieresOuvertes}</b><span>${prieresOuvertes > 1 ? "sujets de prière" : "sujet de prière"}</span></button>
+        ${voit("prieres") ? `<button class="carte stat" data-act="aller" data-v="prieres"><b>${prieresOuvertes}</b><span>${prieresOuvertes > 1 ? "sujets de prière" : "sujet de prière"}</span></button>` : ""}
       </div>
       ${epinglees.map((a) => `<section class="carte"><h2>📌 ${esc(a.titre)}</h2><div class="message-apercu">${esc(a.texte)}</div></section>`).join("")}
       <div class="grille-2" style="margin-top:1rem">
-        <section class="carte"><h2>Anniversaires à venir</h2>
+        ${!voit("anniversaires") ? "" : `<section class="carte"><h2>Anniversaires à venir</h2>
           ${bientot.length ? `<ul class="liste">${bientot.map(ligneAnniv).join("")}</ul>` : `<p class="vide">Aucun anniversaire dans les ${prefs.rappelJours} prochains jours.</p>`}
-          <p><button class="btn btn-ghost btn-sm" data-act="aller" data-v="anniversaires">Tous les anniversaires</button></p></section>
+          <p><button class="btn btn-ghost btn-sm" data-act="aller" data-v="anniversaires">Tous les anniversaires</button></p></section>`}
         <section class="carte"><h2>Prochains rendez-vous</h2>
           ${evts.length ? `<ul class="liste">${evts.map((e) => ligneEvt(e)).join("")}</ul>` : `<p class="vide">Aucun événement prévu.</p>`}
           <p><button class="btn btn-ghost btn-sm" data-act="aller" data-v="agenda">Tout l'agenda</button></p></section>
       </div>
-      ${notifBandeau()}`;
+      ${voit("anniversaires") ? notifBandeau() : ""}`;
   },
 
   membres() {
@@ -587,7 +625,7 @@ const VUES = {
     const iso = isoJour(aujourdhui());
     const avenir = D.evenements.filter((e) => e.date >= iso).sort(triEvt);
     const passes = D.evenements.filter((e) => e.date < iso).sort(triEvt).reverse();
-    const absents = absentsARecontacter();
+    const absents = peut("agenda") ? absentsARecontacter() : null;
     return `
       <div class="outils"><h1>Agenda et présences</h1>
         ${peut("agenda") ? `<button class="btn" data-act="ajout-evt">+ Nouvel événement</button>` : ""}
@@ -632,14 +670,6 @@ const VUES = {
     const attendu = Number(D.reglages.finances.cotisationMensuelle) || 0;
     const montantPaye = id => cotisationPayee(id, ym);
     const resume = paye => `Payé : ${argent(paye)} · Reste : ${argent(Math.max(0, attendu - paye))}`;
-    if (!peut("finances")) {
-      const miennes = D.operations.filter(o => profil.membre_id && o.membre_id === profil.membre_id);
-      return `<h1>Mes contributions</h1><section class="carte">
-        ${profil.membre_id ? `<div class="outils"><h2>Cotisation</h2><input type="month" id="fin-mois" value="${esc(ym)}" aria-label="Mois"></div>
-          <p>${resume(montantPaye(profil.membre_id))}</p><h2>Historique de mes contributions</h2>
-          ${miennes.length ? `<ul class="liste">${miennes.map(ligneOp).join("")}</ul>` : `<p class="vide">Aucune contribution enregistrée.</p>`}`
-          : `<p class="vide">Votre compte n'est pas encore relié à votre fiche de membre. Demandez-le à un administrateur.</p>`}</section>`;
-    }
     const annee = ym.slice(0, 4);
     const duMois = D.operations.filter(o => String(o.date).slice(0, 7) === ym);
     const deLAnnee = D.operations.filter(o => String(o.date).startsWith(annee));
@@ -656,7 +686,9 @@ const VUES = {
         <input type="month" id="fin-mois" value="${esc(ym)}" aria-label="Mois">
         <button class="btn" data-act="ajout-op" data-v="entree">+ Entrée</button>
         <button class="btn btn-sortie" data-act="ajout-op" data-v="sortie">− Dépense</button>
-        <button class="btn btn-ghost" data-act="export-ops">Exporter ${annee} (CSV)</button></div>
+        <button class="btn btn-ghost" data-act="export-ops">Exporter ${annee} (CSV)</button>
+        <button class="btn btn-ghost" data-act="journal-ops">Journal des opérations</button></div>
+      <p class="aide" style="margin-top:-.5rem;margin-bottom:1rem">Seuls le Leader et la SG / TG saisissent, modifient ou suppriment une opération. Chaque action est gardée au journal avec son auteur.</p>
       <section class="carte"><h2>Cotisations de ${moisFr(ym)}</h2>
         <p class="aide">${payes} sur ${cotis.length} membres à jour${attendu ? ` · cotisation attendue : ${argent(attendu)}` : ""}</p>
         <ul class="liste">${cotis.map(({ m, paye }) => `<li class="ligne">${pastille(m, paye ? "" : "gris")}
@@ -681,8 +713,10 @@ const VUES = {
           <p class="aide">Entrées ${fmt(sommeOps(annuel, "entree"))} · Dépenses ${fmt(sommeOps(annuel, "sortie"))}</p></details></section>`;
       }).join("")}
       ${D.operations.some(o => !deviseOperation(o)) ? `<p class="aide">Les opérations sans devise sont exclues des bilans. Ouvrez l’opération pour confirmer sa devise.</p>` : ""}
-      <section class="carte"><h2>Opérations de ${moisFr(ym)}</h2>${duMois.length ? `<ul class="liste">${duMois.map(ligneOp).join("")}</ul>` : `<p class="vide">Aucune opération ce mois-ci.</p>`}</section>`;
+      <section class="carte"><h2>Opérations de ${moisFr(ym)}</h2>${duMois.length ? `<ul class="liste">${duMois.map((o) => ligneOp(o)).join("")}</ul>` : `<p class="vide">Aucune opération ce mois-ci.</p>`}</section>`;
   },
+
+  espace() { return vueEspace(); },
 
   bibliotheque() {
     const F = filtres.biblio; const q = norm(F.q);
@@ -718,19 +752,19 @@ const VUES = {
         const moy = ins.length ? Math.round(ins.reduce((s, i) => s + (i.progression || 0), 0) / ins.length) : 0;
         const seances = D.evenements.filter(e => e.programme_id === p.id).sort(triEvt);
         const prochaines = seances.filter(e => e.date >= aujourd).slice(0, 3);
-        const pointages = seances.filter(e => D.presences.some(a => a.evenement_id === e.id));
+        const pointages = seances.filter(e => nbPresents(e.id));
         const presences = pointages.filter(e => D.presences.some(a => a.evenement_id === e.id && a.membre_id === mon)).length;
         const estAlpha12 = /\b(?:alpha|aleph)\s*12\b/i.test(String(p.nom||""));
         const nom = /^al(pha|eph)\s*12$/i.test(p.nom.trim()) ? "ALPHA 12" : p.nom;
         return `<section class="carte">${estAlpha12 ? '<img class="alpha12-programme-logo" src="alpha-12-logo-2027.png" width="96" height="96" alt="Logo officiel ALPHA 12" loading="lazy">' : ""}<h2>${esc(nom)} ${p.actif === false ? '<span class="etiquette">terminé</span>' : ""}</h2>
           ${p.description ? `<p>${esc(p.description)}</p>` : ""}
           <p class="ligne-sous">${[p.debut && `Du ${dateCourte(p.debut)}`, p.fin && `au ${dateCourte(p.fin)}`, p.responsable && `Responsable : ${esc(p.responsable)}`].filter(Boolean).join(" ")}</p>
-          <p class="ligne-sous">${pluriel(ins.length, "inscrit")}${ins.length ? ` · progression moyenne ${moy} %` : ""}</p>
+          <p class="ligne-sous">${!peut("contenu") ? "" : `${pluriel(ins.length, "inscrit")}${ins.length ? ` · progression moyenne ${moy} %` : ""}`}</p>
           ${moi ? `<p><span class="etiquette or">Vous êtes inscrit·e : ${esc(moi.statut)} · ${moi.progression || 0} %</span></p><div class="barre"><i style="width:${moi.progression || 0}%"></i></div>` : ""}
           ${moi && pointages.length ? `<p class="aide">Vos présences : ${presences} / ${pointages.length} séances pointées.</p>` : ""}
           ${peut("contenu") && pointages.length ? `<p class="aide">${pluriel(pointages.length, "séance pointée")}</p>` : ""}
           <h3>Prochaines séances</h3>
-          ${prochaines.length ? `<ul class="liste">${prochaines.map(e => ligneEvt(e)).join("")}</ul>` : '<p class="aide">Aucune séance planifiée.</p>'}
+          ${prochaines.length ? `<ul class="liste">${prochaines.map(e => ligneEvt(e)).join("")}</ul>` : '<p class="aide">Date communiquée bientôt.</p>'}
           <p style="display:flex;gap:.4rem;flex-wrap:wrap;margin-top:.6rem">
             ${peut("contenu") ? `<button class="btn btn-sm" data-act="inscrits" data-id="${p.id}">Inscriptions et suivi</button><button class="btn btn-sm btn-ghost" data-act="edit-prog" data-id="${p.id}">Modifier</button>` : ""}
             <button class="btn btn-sm btn-wa" data-act="wa-prog" data-id="${p.id}">Partager</button></p></section>`;
@@ -760,7 +794,7 @@ const VUES = {
     const a = actifs(); const compte = (f) => Object.entries(a.reduce((acc, m) => { const k = f(m) || "Non renseigné"; acc[k] = (acc[k] || 0) + 1; return acc; }, {})).sort((x, y) => y[1] - x[1]);
     const adh = compte((m) => m.adhesion ? m.adhesion.slice(0, 4) : "").sort((x, y) => x[0].localeCompare(y[0]));
     const pointes = evenementsPointes();
-    const moyenne = pointes.length ? Math.round(pointes.reduce((s, e) => s + D.presences.filter((p) => p.evenement_id === e.id).length, 0) / pointes.length) : 0;
+    const moyenne = pointes.length ? Math.round(pointes.reduce((s, e) => s + nbPresents(e.id), 0) / pointes.length) : 0;
     const complet = a.filter((m) => m.anniv && m.annee && m.lieu_naissance).length;
     return `<h1>Organisation et statistiques</h1>
       <div class="grille" style="margin-bottom:1rem">
@@ -776,7 +810,7 @@ const VUES = {
         ${peut("membres") ? `<section class="carte"><h2>Hommes et femmes</h2>${barres(compte((m) => m.sexe))}</section>` : ""}
         <section class="carte"><h2>Statuts</h2>${barres(compte((m) => m.statut))}</section>
         ${peut("membres") ? `<section class="carte"><h2>Entrées dans le mouvement</h2>${barres(adh)}</section>` : ""}
-        <section class="carte"><h2>Présences aux derniers rassemblements</h2>${barres(pointes.slice(0, 8).map((e) => [`${dateCourte(e.date)} · ${e.titre}`, D.presences.filter((p) => p.evenement_id === e.id).length + (e.visiteurs || 0)]))}</section>
+        <section class="carte"><h2>Présences aux derniers rassemblements</h2>${barres(pointes.slice(0, 8).map((e) => [`${dateCourte(e.date)} · ${e.titre}`, nbPresents(e.id) + (e.visiteurs || 0)]))}</section>
       </div>`;
   },
 
@@ -794,7 +828,7 @@ const VUES = {
     const enAttente = D.profils.filter((p) => p.role === "attente");
     const autres = D.profils.filter((p) => p.role !== "attente");
     const ligneCompte = (p) => `<li class="ligne"><span class="pastille ${p.role === "attente" ? "rouge" : ""}">${esc((p.nom || p.email || "?")[0].toUpperCase())}</span>
-      <div class="ligne-corps"><p class="ligne-titre">${esc(p.nom || "(sans nom)")}</p><p class="ligne-sous">${esc(p.email)} · <span class="etiquette">${ROLES[p.role] || p.role}</span>${p.membre_id ? ` · fiche : ${esc(nomComplet(membre(p.membre_id)))}` : " · aucune fiche liée"}</p></div>
+      <div class="ligne-corps"><p class="ligne-titre">${esc(p.nom || "(sans nom)")}</p><p class="ligne-sous">${esc(p.email)} · <span class="etiquette">${ROLES[p.role] || p.role}</span>${p.email_verifie ? "" : '<span class="etiquette rouge">E-mail non vérifié</span>'}${p.membre_id ? ` · fiche : ${esc(nomComplet(membre(p.membre_id)))}` : " · aucune fiche liée"}</p></div>
       ${peut("admin") ? `<span class="ligne-actions"><button class="btn btn-sm ${p.role === "attente" ? "" : "btn-ghost"}" data-act="gerer-compte" data-id="${p.id}">${p.role === "attente" ? "Valider" : "Modifier"}</button></span>` : ""}</li>`;
     const ancien = localStorage.getItem("sde-gestion-v1");
     const onglets = [["compte", "Mon compte"], ["rappels", "Rappels"], ...(peut("voirComptes") ? [["comptes", enAttente.length ? `Comptes (${enAttente.length})` : "Comptes"]] : []), ...(peut("admin") ? [["mouvement", "Mouvement"]] : [])];
@@ -815,7 +849,7 @@ const VUES = {
       ${peut("voirComptes") ? `<section class="carte"${cache("comptes")}><h2>Comptes</h2>
         ${enAttente.length ? `<h3>Demandes en attente (${enAttente.length})</h3><ul class="liste">${enAttente.map(ligneCompte).join("")}</ul>` : `<p class="aide">Aucune demande en attente.</p>`}
         <h3 style="margin-top:1rem">Comptes actifs (${autres.length})</h3><ul class="liste">${autres.map(ligneCompte).join("")}</ul>
-        <p class="aide">Rôles : <b>Administrateur</b> (tout), <b>Responsable</b> (membres, agenda, présences, contenus), <b>Trésorier</b> (finances), <b>Membre</b> (consultation, prières, sa carte).</p></section>` : ""}
+        <p class="aide">Rôles : <b>Administrateur</b> (tout), <b>Responsable</b> (membres, agenda, présences, contenus), <b>SG / TG</b> (finances), <b>Membre</b> (consultation, prières, sa carte, son espace privé), <b>Aspirant</b> (accueil, son espace privé, agenda, programmes, annonces). Les finances et la nomination des administrateurs et SG / TG sont réservées au Leader et à la SG / TG.</p></section>` : ""}
       ${peut("admin") ? `
       <section class="carte"${cache("mouvement")}><h2>Le mouvement</h2><form id="form-mouvement"><div class="champs">
         <div class="large"><label for="c-nom">Nom officiel</label><input id="c-nom" name="nom" value="${esc(c.nom)}"></div>
@@ -850,7 +884,7 @@ function ligneAnniv({ m, p }) {
       <button class="btn btn-sm btn-ghost" data-act="voir-voeu" data-id="${m.id}">Message</button></span></li>`;
 }
 function ligneEvt(e, complet) {
-  const d = parseISO(e.date); const n = D.presences.filter((p) => p.evenement_id === e.id).length;
+  const d = parseISO(e.date); const n = nbPresents(e.id);
   const passe = e.date <= isoJour(aujourdhui());
   return `<li class="ligne"><span class="date-bloc"><b>${d.getDate()}</b><small>${MOIS_COURT[d.getMonth()]}</small></span>
     <div class="ligne-corps">${/\b(?:alpha|aleph)\s*12\b/i.test(String(e.titre||"")) || D.programmes.some(p=>p.id===e.programme_id && /\b(?:alpha|aleph)\s*12\b/i.test(String(p.nom||""))) ? '<img class="alpha12-agenda-logo" src="alpha-12-logo-2027.png" width="48" height="48" alt="Logo officiel ALPHA 12" loading="lazy">' : ""}<p class="ligne-titre">${esc(e.titre)}</p>
@@ -887,8 +921,126 @@ function notifBandeau() {
   return `<section class="carte" style="margin-top:1rem"><h3>🔔 Être prévenu des anniversaires</h3><p>Activez les notifications pour recevoir un rappel des anniversaires et rendez-vous du jour à l'ouverture de l'application.</p><button class="btn btn-sm" data-act="notifs">Activer</button></section>`;
 }
 
+/* ---------- Mon espace (privé) ---------- */
+const DOMAINES = [["spirituel", "Spirituel"], ["physique", "Physique"], ["mental", "Mental"], ["academique", "Académique"], ["financier", "Financier"]];
+const NIVEAUX = ["", "Très difficile", "Difficile", "Moyen", "Bien", "Très bien"];
+/** Signaux : la couleur est toujours doublée d'un symbole et d'un mot. */
+const SIGNAUX = { vert: "✓", orange: "!", rouge: "▼", gris: "–" };
+const signal = (couleur, titre, texte) => `<li class="signal ${couleur}"><span class="feu" aria-hidden="true">${SIGNAUX[couleur]}</span><span><b>${titre}</b><small>${texte}</small></span></li>`;
+const lundi = (d = aujourdhui()) => { const l = new Date(d); l.setDate(l.getDate() - (l.getDay() + 6) % 7); return isoJour(l); };
+const signalNiveau = (n) => !n ? "gris" : n >= 4 ? "vert" : n === 3 ? "orange" : "rouge";
+
+function signalCotisation(miennes, attendu) {
+  const ym = isoMois(new Date()), payes = miennes.filter((o) => o.categorie === "Cotisation" && o.sens === "entree" && deviseOperation(o) === "XOF");
+  const paye = (mois) => sommeOps(payes.filter((o) => (o.mois || o.date.slice(0, 7)) === mois), "entree");
+  if (!attendu) return ["gris", "Aucun montant attendu"];
+  if (paye(ym) >= attendu) return ["vert", `${MOIS[Number(ym.slice(5)) - 1]} à jour`];
+  // Un retard ne se compte qu'à partir de la première cotisation enregistrée.
+  const debut = payes.map((o) => o.mois || o.date.slice(0, 7)).sort()[0];
+  let retard = 0;
+  if (debut) for (let d = parseISO(debut + "-01"); isoMois(d) < ym; d.setMonth(d.getMonth() + 1)) if (paye(isoMois(d)) < attendu) retard++;
+  return retard >= 2 ? ["rouge", `${retard} mois en retard`] : ["orange", `Reste ${argent(attendu - paye(ym))} ce mois`];
+}
+/** Colonnes mensuelles : une seule série, repère facultatif, valeurs accessibles au toucher et au clavier. */
+function graphColonnes({ titre, valeurs, repere, fmt, detail }) {
+  const L = 340, H = 150, bas = 122, haut = 22, max = Math.max(...valeurs, repere || 0, 1), y = (v) => bas - (v / max) * (bas - haut), pas = L / 12;
+  const barres = valeurs.map((v, i) => { const x = i * pas + pas / 2 - 8, h = bas - y(v), rr = Math.min(4, h);
+    const lib = `${MOIS[i][0].toUpperCase() + MOIS[i].slice(1)} : ${detail ? detail(i) : fmt(v)}`;
+    return `<g class="g-mark" tabindex="0" role="img" aria-label="${esc(lib)}" data-info="${esc(lib)}"><rect class="g-zone" x="${i * pas}" y="0" width="${pas}" height="${H}"/>${v ? `<path class="g-barre" d="M${x} ${bas}V${y(v) + rr}q0 ${-rr} ${rr} ${-rr}h${16 - 2 * rr}q${rr} 0 ${rr} ${rr}V${bas}z"/>` : `<rect class="g-vide" x="${x}" y="${bas - 2}" width="16" height="2"/>`}<text class="g-axe" x="${i * pas + pas / 2}" y="${H - 10}" text-anchor="middle">${MOIS[i][0].toUpperCase()}</text></g>`; }).join("");
+  return `<figure class="graph"><figcaption>${titre}</figcaption><svg viewBox="0 0 ${L} ${H}" role="group" aria-label="${esc(titre)}"><line class="g-base" x1="0" y1="${bas}" x2="${L}" y2="${bas}"/>${barres}${repere ? `<line class="g-repere" x1="0" y1="${y(repere)}" x2="${L}" y2="${y(repere)}"/><text class="g-axe" x="${L}" y="${y(repere) - 5}" text-anchor="end">Attendu : ${fmt(repere)}</text>` : ""}</svg><p class="g-info" role="status">Touchez un mois pour lire sa valeur.</p></figure>`;
+}
+/** Courbe d'évolution d'un domaine, de 1 à 5. Les semaines sans bilan ne sont pas inventées : la ligne relie les points saisis. */
+function graphCourbe(cle, titre) {
+  const pts = D.bilans.filter((b) => b[cle]).slice(-26);
+  if (!pts.length) return `<figure class="graph mini"><figcaption>${titre}</figcaption><p class="aide">Pas encore de bilan.</p></figure>`;
+  const L = 300, H = 104, t0 = parseISO(pts[0].semaine).getTime(), t1 = parseISO(pts[pts.length - 1].semaine).getTime();
+  const x = (b) => t1 === t0 ? L / 2 : 26 + (parseISO(b.semaine).getTime() - t0) / (t1 - t0) * (L - 40), y = (n) => 80 - (n - 1) * 17;
+  const der = pts[pts.length - 1], avant = pts[pts.length - 2], ecart = avant ? der[cle] - avant[cle] : 0;
+  const zone = Math.min(44, (L - 26) / pts.length);
+  return `<figure class="graph mini"><figcaption>${titre} <span class="etat-domaine ${signalNiveau(der[cle])}"><span class="feu" aria-hidden="true">${SIGNAUX[signalNiveau(der[cle])]}</span>${NIVEAUX[der[cle]]}</span></figcaption>
+    <svg viewBox="0 0 ${L} ${H}" role="group" aria-label="Évolution, domaine ${titre.toLowerCase()}">${[1, 3, 5].map((n) => `<line class="g-grille" x1="20" y1="${y(n)}" x2="${L}" y2="${y(n)}"/><text class="g-axe" x="6" y="${y(n) + 4}">${n}</text>`).join("")}
+    <polyline class="g-ligne" points="${pts.map((b) => `${x(b).toFixed(1)},${y(b[cle])}`).join(" ")}"/>
+    ${pts.map((b) => { const lib = `Semaine du ${dateCourte(b.semaine)} : ${b[cle]} sur 5, ${NIVEAUX[b[cle]].toLowerCase()}`; return `<g class="g-mark" tabindex="0" role="img" aria-label="${esc(lib)}" data-info="${esc(lib)}"><rect class="g-zone" x="${x(b) - zone / 2}" y="0" width="${zone}" height="${H}"/><circle class="g-point" cx="${x(b)}" cy="${y(b[cle])}" r="4"/></g>`; }).join("")}
+    <text class="g-axe" x="26" y="${H - 4}">${dateCourte(pts[0].semaine)}</text>${pts.length > 1 ? `<text class="g-axe" x="${L}" y="${H - 4}" text-anchor="end">${dateCourte(der.semaine)}</text>` : ""}</svg>
+    <p class="g-info" role="status">${!avant ? "Premier bilan enregistré." : ecart > 0 ? "En progrès depuis le bilan précédent." : ecart < 0 ? "En baisse depuis le bilan précédent." : "Stable depuis le bilan précédent."}</p></figure>`;
+}
+function anneau(taux, texte) {
+  const c = 2 * Math.PI * 42;
+  return `<svg class="anneau" viewBox="0 0 110 110" role="img" aria-label="${esc(texte)}"><circle class="a-fond" cx="55" cy="55" r="42"/>${taux ? `<circle class="a-part" cx="55" cy="55" r="42" stroke-dasharray="${(c * taux).toFixed(1)} ${c.toFixed(1)}" transform="rotate(-90 55 55)"/>` : ""}<text x="55" y="62" text-anchor="middle">${Math.round(taux * 100)} %</text></svg>`;
+}
+function vueEspace() {
+  const m = membre(profil.membre_id), aspirant = role() === "aspirant", annee = filtres.espace.annee;
+  const miennes = D.operations.filter((o) => profil.membre_id && o.membre_id === profil.membre_id && o.sens === "entree");
+  const attendu = Number(D.reglages.finances.cotisationMensuelle) || 0;
+  const annees = [...new Set([String(new Date().getFullYear()), annee, ...miennes.map((o) => String(o.date).slice(0, 4))])].sort().reverse();
+  // Présences : seules les rencontres pointées depuis l'entrée du membre comptent.
+  const pointes = m ? evenementsPointes().filter((e) => !m.adhesion || e.date >= m.adhesion) : [];
+  const present = (e) => D.presences.some((p) => p.evenement_id === e.id && p.membre_id === profil.membre_id);
+  const nbP = pointes.filter(present).length, taux = pointes.length ? nbP / pointes.length : 0;
+  const sigP = pointes.length < 3 ? ["gris", "Pas assez de rencontres pointées"] : [taux >= .75 ? "vert" : taux >= .5 ? "orange" : "rouge", `${nbP} sur ${pointes.length} rencontres`];
+  const dernier = D.bilans[D.bilans.length - 1];
+  const etats = DOMAINES.map(([k, l]) => { const b = [...D.bilans].reverse().find((x) => x[k]); return signal(signalNiveau(b?.[k]), l, b ? NIVEAUX[b[k]] : "À renseigner"); });
+  const total = (cat) => { const l = miennes.filter((o) => o.categorie === cat && String(o.date).startsWith(annee)); const dev = [...new Set(l.map(deviseOperation))]; return dev.length ? dev.map((d) => argent(sommeOps(l.filter((o) => deviseOperation(o) === d), "entree"), d)).join(" + ") : argent(0); };
+  const parMois = MOIS.map((_, i) => cotisationPayee(profil.membre_id, `${annee}-${pad(i + 1)}`));
+  const deLAnnee = pointes.filter((e) => e.date.startsWith(annee)), presMois = MOIS.map((_, i) => deLAnnee.filter((e) => e.date.slice(5, 7) === pad(i + 1)));
+  const parcours = D.inscriptions.filter((i) => i.membre_id === profil.membre_id);
+  const cette = D.bilans.find((b) => b.semaine === lundi()) || {};
+  const nonRelie = `<p class="vide">Votre compte n'est pas encore relié à votre fiche. Demandez-le à un administrateur.</p>`;
+  return `<div class="outils"><h1>Mon espace</h1><select id="esp-annee" aria-label="Année">${annees.map((a) => `<option ${a === annee ? "selected" : ""}>${a}</option>`).join("")}</select></div>
+    <section class="carte"><h2>Mes signaux</h2><ul class="signaux">${aspirant ? "" : signal(m ? signalCotisation(miennes, attendu)[0] : "gris", "Cotisation", m ? signalCotisation(miennes, attendu)[1] : "Fiche non reliée")}${signal(sigP[0], "Présence", sigP[1])}${etats.join("")}</ul></section>
+    ${aspirant ? "" : `<section class="carte"><h2>Mes contributions en ${annee}</h2>${!m ? nonRelie : `
+      <div class="grille"><div class="stat"><b>${total("Cotisation")}</b><span>Cotisations mensuelles</span></div><div class="stat"><b>${total("Don spécial")}</b><span>Dons spéciaux</span></div><div class="stat"><b>${total("Cotisation exceptionnelle")}</b><span>Cotisations exceptionnelles</span></div></div>
+      ${graphColonnes({ titre: `Cotisation par mois, ${annee} (FCFA)`, valeurs: parMois, repere: attendu, fmt: (v) => argent(v) })}
+      <details><summary>Historique de mes contributions</summary>${miennes.length ? `<ul class="liste">${miennes.map((o) => ligneOp(o, false)).join("")}</ul>` : `<p class="vide">Aucune contribution enregistrée.</p>`}</details>`}</section>`}
+    <section class="carte"><h2>Ma présence aux rencontres</h2>${!m ? nonRelie : !pointes.length ? `<p class="vide">Aucune rencontre pointée pour l'instant.</p>` : `
+      <div class="presence">${anneau(taux, `Présent à ${nbP} rencontres sur ${pointes.length}`)}<p><b>${nbP} sur ${pointes.length}</b> rencontres pointées${m.adhesion ? " depuis votre entrée" : ""}.</p></div>
+      ${graphColonnes({ titre: `Rencontres suivies par mois, ${annee}`, valeurs: presMois.map((l) => l.filter(present).length), fmt: String, detail: (i) => presMois[i].length ? `${presMois[i].filter(present).length} sur ${presMois[i].length}` : "aucune rencontre pointée" })}
+      <details><summary>Dernières rencontres</summary><ul class="liste">${pointes.slice(0, 10).map((e) => `<li class="ligne"><div class="ligne-corps"><p class="ligne-titre">${esc(e.titre)}</p><p class="ligne-sous">${dateCourte(e.date)}</p></div><span class="etiquette ${present(e) ? "" : "rouge"}">${present(e) ? "Présent" : "Absent"}</span></li>`).join("")}</ul></details>`}</section>
+    <section class="carte"><h2>Mon évolution</h2><p class="prive">Vous seul voyez ces bilans dans l'application. Ni le Leader, ni les administrateurs, ni les responsables n'y ont accès.</p>
+      ${dernier && dernier.mental && dernier.mental <= 2 ? `<div class="message-apercu">Votre dernier bilan montre une période difficile. Vous n'êtes pas seul : parlez-en à une personne de confiance ou à un professionnel de santé. En cas de danger immédiat, appelez les secours de votre pays.</div>` : ""}
+      <div class="grille-2 courbes">${DOMAINES.map(([k, l]) => graphCourbe(k, l)).join("")}</div>
+      <form id="form-bilan"><h3>Mon bilan de la semaine du ${dateCourte(lundi())}</h3>
+        ${DOMAINES.map(([k, l]) => `<fieldset class="echelle"><legend>${l}</legend>${[1, 2, 3, 4, 5].map((n) => `<label title="${NIVEAUX[n]}"><input type="radio" name="${k}" value="${n}" ${cette[k] === n ? "checked" : ""} aria-label="${NIVEAUX[n]}"><span>${n}</span></label>`).join("")}</fieldset>`).join("")}
+        <p class="aide">1 = très difficile · 5 = très bien. Remplissez les domaines de votre choix. Ce bilan est un repère personnel, pas un avis médical.</p>
+        <label for="bl-note">Note personnelle (facultatif)</label><textarea id="bl-note" name="note" maxlength="1000">${esc(cette.note || "")}</textarea>
+        <p style="display:flex;gap:.5rem;flex-wrap:wrap;margin-top:.8rem"><button class="btn" type="submit">${cette.semaine ? "Mettre à jour mon bilan" : "Enregistrer mon bilan"}</button>${D.bilans.length ? `<button type="button" class="btn btn-ghost" data-act="effacer-bilans">Effacer tous mes bilans</button>` : ""}</p></form>
+      ${D.bilans.length ? `<details><summary>Tableau de mes bilans</summary><div class="tableau"><table><thead><tr><th>Semaine</th>${DOMAINES.map(([, l]) => `<th>${l}</th>`).join("")}</tr></thead><tbody>${[...D.bilans].reverse().map((b) => `<tr><td>${dateCourte(b.semaine)}</td>${DOMAINES.map(([k]) => `<td>${b[k] || "–"}</td>`).join("")}</tr>`).join("")}</tbody></table></div></details>` : ""}</section>
+    <section class="carte"><h2>Mon parcours de formation</h2>${parcours.length ? `<ul class="barres">${parcours.map((i) => `<li><span class="b-lib">${esc(D.programmes.find((p) => p.id === i.programme_id)?.nom || "Programme")} · ${esc(i.statut)}</span><span class="b-val">${i.progression || 0} %</span><span class="b-fond"><i style="width:${i.progression || 0}%"></i></span></li>`).join("")}</ul>` : `<p class="vide">Aucune inscription à un programme.</p>`}</section>`;
+}
+async function enregistrerBilan(form) {
+  const obj = { compte: session.user.id, semaine: lundi(), note: form.elements.note.value.trim() || null, maj: new Date().toISOString() };
+  for (const [k] of DOMAINES) obj[k] = Number(form.elements[k].value) || null;
+  if (!DOMAINES.some(([k]) => obj[k])) { toast("Choisissez au moins un niveau."); return; }
+  if (!navigator.onLine) { horsLigne = true; afficherReseau(); toast("Hors ligne : votre saisie est conservée. Réessayez au retour de la connexion."); return; }
+  const b = form.querySelector("button[type=submit]"); b.disabled = true;
+  try {
+    const { error } = await sb.from("bilans_personnels").upsert(obj); if (error) throw error;
+    saisieEnCours = false; await relire(["bilans"]); rendre(); toast("Bilan enregistré.");
+  } catch (e) { erreur(e, "Enregistrement"); } finally { b.disabled = false; }
+}
+async function effacerBilans() {
+  if (!confirm("Effacer définitivement tous vos bilans personnels ?")) return;
+  try { const { error } = await sb.from("bilans_personnels").delete().eq("compte", session.user.id); if (error) throw error; await relire(["bilans"]); rendre(); toast("Bilans effacés."); }
+  catch (e) { erreur(e, "Suppression"); }
+}
+for (const type of ["click", "focusin", "pointerover"]) document.addEventListener(type, (ev) => {
+  const g = ev.target.closest?.(".g-mark"); if (!g) return;
+  g.closest(".graph").querySelector(".g-info").textContent = g.dataset.info;
+});
+async function voirJournal() {
+  if (!peut("finances")) return;
+  try {
+    const { data, error } = await sb.rpc("lire_journal_operations", { p_limite: 200 }); if (error) throw error;
+    const mots = { INSERT: "Ajout", UPDATE: "Modification", DELETE: "Suppression" };
+    const resume = (o) => o ? `${o.sens === "entree" ? "+" : "−"} ${argent(o.montant, deviseOperation(o))} · ${esc(o.categorie)}${o.membre_id ? ` · ${esc(nomComplet(membre(o.membre_id)))}` : ""} · ${dateCourte(o.date)}${o.libelle ? ` · ${esc(o.libelle)}` : ""}` : "";
+    fenetreInfo("Journal des opérations", (data || []).length ? `<p class="aide">200 dernières actions. Le journal ne peut pas être modifié depuis l'application.</p><ul class="liste">${data.map((j) => `<li class="ligne"><div class="ligne-corps"><p class="ligne-titre">${mots[j.action]} par ${esc(j.auteur_nom || "administration de la base")}</p><p class="ligne-sous">${new Date(j.fait_le).toLocaleString("fr-FR")}</p>${j.avant ? `<p class="ligne-sous">Avant : ${resume(j.avant)}</p>` : ""}${j.apres ? `<p class="ligne-sous">${j.avant ? "Après : " : ""}${resume(j.apres)}</p>` : ""}</div></li>`).join("")}</ul>` : `<p class="vide">Aucune opération enregistrée.</p>`);
+  } catch (e) { erreur(e, "Lecture du journal"); }
+}
+
 /* ---------- Présences ---------- */
-const evenementsPointes = () => D.evenements.filter((e) => D.presences.some((p) => p.evenement_id === e.id)).sort(triEvt).reverse();
+/** Nombre de présents, sans noms : un membre ne reçoit que ses propres présences. */
+const nbPresents = (id) => Number(D.comptages.find((c) => c.evenement_id === id)?.n) || 0;
+const evenementsPointes = () => D.evenements.filter((e) => nbPresents(e.id)).sort(triEvt).reverse();
 function assiduite(id) {
   const evts = evenementsPointes().slice(0, 10);
   if (!evts.length) return { taux: null, texte: "pas encore de pointage" };
@@ -917,7 +1069,7 @@ function pointer(id) {
       p_evenement: id, p_membres: ids, p_visiteurs: Number(form.elements.visiteurs.value) || 0
     });
     if (error) throw error;
-    await recharger(["presences", "evenements"]); rendre(); toast(`Présences enregistrées : ${ids.length}.`);
+    await relire(["presences", "evenements", "comptages"]); rendre(); toast(`Présences enregistrées : ${ids.length}.`);
   });
   $("#pt-q").oninput = (ev) => { const q = norm(ev.target.value); document.querySelectorAll(".pointage li").forEach((li) => { li.hidden = q && !norm(li.textContent).includes(q); }); };
   $(".pointage").onchange = maj;
@@ -941,13 +1093,13 @@ const SCHEMAS = {
     ["titre", "Titre", "text", { requis: true, large: true }], ["date", "Date", "date", { requis: true }],
     ["type", "Type", "select", { options: TYPES_EVT }], ["heure", "Heure de début", "time"], ["fin", "Heure de fin", "time"],
     ["lieu", "Lieu", "text", { large: true }], ["programme_id", "Programme lié", "select", { options: D.programmes.map((p) => [p.id, p.nom]) }],
-    ["description", "Description", "textarea"]] }),
+    ["description", "Description", "textarea"], ["aspirants", "Visible par les aspirants", "case"]] }),
   res: () => ({ titre: (x) => (x ? "Modifier la ressource" : "Nouvelle ressource"), table: "ressources", champs: [
     ["titre", "Titre", "text", { requis: true, large: true }], ["type", "Type", "select", { options: TYPES_RES, requis: true }],
     ["auteur", "Auteur / orateur", "text"], ["categorie", "Catégorie ou thème", "text"], ["date", "Date", "date"],
     ["lien", "Lien (YouTube, Google Drive, fichier audio ou vidéo, site…)", "url", { large: true }], ["description", "Description", "textarea"]] }),
   ann: () => ({ titre: (x) => (x ? "Modifier l'annonce" : "Nouvelle annonce"), table: "annonces", champs: [
-    ["titre", "Titre", "text", { requis: true, large: true }], ["date", "Date", "date"], ["epingle", "Épingler sur l'accueil", "case", { defaut: false }], ["texte", "Texte de l'annonce", "textarea", { requis: true }]] }),
+    ["titre", "Titre", "text", { requis: true, large: true }], ["date", "Date", "date"], ["epingle", "Épingler sur l'accueil", "case", { defaut: false }], ["texte", "Texte de l'annonce", "textarea", { requis: true }], ["aspirants", "Visible par les aspirants", "case"]] }),
   prog: () => ({ titre: (x) => (x ? "Modifier le programme" : "Nouveau programme"), table: "programmes", champs: [
     ["nom", "Nom", "text", { requis: true, large: true }], ["description", "Description", "textarea"], ["debut", "Début", "date"], ["fin", "Fin", "date"],
     ["responsable", "Responsable", "text"], ["actif", "Programme en cours", "case"]] }),
@@ -1016,6 +1168,10 @@ function ouvrirForm(sorte, id, init = {}) {
       }
       obj.mois ||= String(obj.date).slice(0, 7);
     }
+    if (sorte === "op" && ["Don spécial", "Cotisation exceptionnelle"].includes(obj.categorie) && (obj.sens !== "entree" || !obj.membre_id)) {
+      toast(`${obj.categorie} : choisissez « Entrée d'argent » et le membre concerné.`);
+      return false;
+    }
     if (sorte === "membre") { obj.maj = new Date().toISOString(); obj.maj_par = session.user.id; }
     if (sorte === "res") { if (await enregistrerRessource(obj,x,form) === false) return false; }
     else await enregistrer(S.table, obj, x && x.id);
@@ -1036,13 +1192,15 @@ function fenetre(onOk, onSuppr) {
   let enCours = false;
   dlg.oncancel = ev => { if (enCours) ev.preventDefault(); };
   const occupe = async (fn) => {
-    if (enCours) return; enCours = true;
+    if (enCours) return;
+    if (!navigator.onLine) { horsLigne = true; afficherReseau(); toast("Hors ligne : votre saisie est conservée. Réessayez au retour de la connexion."); return; }
+    enCours = true;
     const btns = form.querySelectorAll(".fenetre-actions button"); btns.forEach((b) => { b.disabled = true; });
     try { const r = await fn(); if (r !== false) dlg.close(); }
     catch (e) { erreur(e, "Enregistrement"); }
     finally { enCours = false; btns.forEach((b) => { b.disabled = false; }); }
   };
-  form.onsubmit = (ev) => { ev.preventDefault(); if (!form.reportValidity()) return; occupe(() => onOk(form)); };
+  form.onsubmit = (ev) => { ev.preventDefault(); if ($("#fenetre-ok").textContent === "Fermer") { dlg.close(); return; } if (!form.reportValidity()) return; occupe(() => onOk(form)); };
   $("#fenetre-suppr").onclick = () => { if (onSuppr) occupe(onSuppr); };
   $("#fenetre-annuler").onclick = () => dlg.close();
   $("#fenetre-annuler").textContent = "Annuler"; $("#fenetre-annuler").hidden = !onSuppr && $("#fenetre-ok").textContent === "Fermer";
@@ -1061,7 +1219,7 @@ function ficheMembre(id) {
   const a = assiduite(m.id); const ins = D.inscriptions.filter((i) => i.membre_id === m.id).map((i) => (D.programmes.find((p) => p.id === i.programme_id) || {}).nom).filter(Boolean);
   const infos = [["Statut", m.statut], ["Fonction", m.fonction], ["Matricule", m.matricule], ["Anniversaire", m.anniv && `${jourMois(m.anniv)}${m.annee ? " " + m.annee : ""}`], ["Lieu de naissance", m.lieu_naissance],
     ["Sexe", m.sexe], ["Téléphone", m.telephone], ["E-mail", m.email], ["Implantation", m.implantation], ["Pôle", m.pole], ["Entrée dans le mouvement", m.adhesion && dateFr(m.adhesion)],
-    ["Église d'origine", m.eglise], ["Ville / quartier", m.quartier], ["Assiduité", a.texte], ["Programmes", ins.join(", ")], ["Notes", peut("membres") && m.notes]].filter((x) => x[1]);
+    ["Église d'origine", m.eglise], ["Ville / quartier", m.quartier], ["Assiduité", (peut("membres") || profil.membre_id === m.id) && a.texte], ["Programmes", ins.join(", ")], ["Notes", peut("membres") && m.notes]].filter((x) => x[1]);
   fenetreInfo(nomComplet(m), `
     <div class="fiche-tete">${urlPhoto(m) ? `<img src="${esc(urlPhoto(m))}" alt="Photo de ${esc(nomComplet(m))}" class="fiche-photo">` : `<span class="pastille fiche-photo">${esc(initiales(m))}</span>`}
       <div>${m.actif === false ? '<span class="etiquette rouge">Archivé</span>' : ""}<p class="ligne-sous">${esc(m.implantation || "")}</p></div></div>
@@ -1113,25 +1271,43 @@ async function lienFiche(id) {
 /* ---------- Comptes ---------- */
 function gererCompte(id) {
   const p = D.profils.find((x) => x.id === id); if (!p) return;
+  const attente = p.role === "attente", moi = p.id === session.user.id;
+  const sensible = ["admin", "tresorier"];
+  if (sensible.includes(p.role) && !moi && !peut("superAdmin")) { toast("Seuls le Leader et la SG / TG gèrent ce compte."); return; }
   const lies = new Set(D.profils.filter((x) => x.membre_id && x.id !== id).map((x) => x.membre_id));
-  const suggestion = p.membre_id || (D.membres.find((m) => m.email && p.email && m.email.toLowerCase() === p.email.toLowerCase()) || {}).id || "";
-  $("#fenetre-titre").textContent = p.role === "attente" ? "Valider la demande" : "Modifier le compte";
+  const homonyme = D.membres.find((m) => m.email && p.email && m.email.toLowerCase() === p.email.toLowerCase());
+  const roles = Object.entries(ROLES).filter(([k]) => !sensible.includes(k) || k === p.role || peut("superAdmin"));
+  $("#fenetre-titre").textContent = attente ? "Valider la demande" : "Modifier le compte";
   $("#fenetre-corps").innerHTML = `<p><b>${esc(p.nom || "(sans nom)")}</b><br><span class="aide">${esc(p.email)} · inscrit le ${dateCourte(p.cree)}</span></p>
-    <label for="cp-role">Rôle</label><select id="cp-role" name="role">${Object.entries(ROLES).map(([k, l]) => `<option value="${k}" ${k === (p.role === "attente" ? "membre" : p.role) ? "selected" : ""}>${l}</option>`).join("")}</select>
-    <label for="cp-m">Fiche de membre correspondante</label><select id="cp-m" name="membre"><option value="">— aucune —</option>${actifs().sort(triNom).map((m) => `<option value="${m.id}" ${m.id === suggestion ? "selected" : ""} ${lies.has(m.id) ? "disabled" : ""}>${esc(nomComplet(m))}${lies.has(m.id) ? " (déjà reliée)" : ""}</option>`).join("")}</select>
-    <p class="aide">Vérifiez l'identité de la personne avant de valider. « En attente » retire l'accès.</p>
-    ${p.role !== "attente" && p.id !== session.user.id ? `<p><button type="button" class="btn btn-sm btn-ghost" id="cp-mdp">Donner un mot de passe provisoire</button></p>` : ""}`;
-  $("#fenetre-ok").textContent = p.role === "attente" ? "Valider" : "Enregistrer";
-  $("#fenetre-suppr").hidden = false;
+    <p>${p.email_verifie ? '<span class="etiquette">E-mail vérifié</span>' : '<span class="etiquette rouge">E-mail non vérifié</span>'}</p>
+    ${!p.email_verifie && attente ? `<div class="message-apercu">N'importe qui peut saisir cette adresse. ${homonyme ? `Elle figure sur la fiche de <b>${esc(nomComplet(homonyme))}</b>, ce qui ne prouve pas que la demande vient de cette personne.` : "Elle ne figure sur aucune fiche."} Appelez la personne au numéro de sa fiche, pas à un numéro donné par le demandeur.</div>` : ""}
+    <label for="cp-role">Rôle</label><select id="cp-role" name="role">${roles.map(([k, l]) => `<option value="${k}" ${k === (attente ? "membre" : p.role) ? "selected" : ""}>${l}</option>`).join("")}</select>
+    <label for="cp-m">Fiche de membre correspondante</label><select id="cp-m" name="membre"><option value="">— aucune —</option>${actifs().sort(triNom).map((m) => `<option value="${m.id}" ${m.id === p.membre_id ? "selected" : ""} ${lies.has(m.id) ? "disabled" : ""}>${esc(nomComplet(m))}${lies.has(m.id) ? " (déjà reliée)" : ""}</option>`).join("")}</select>
+    <p id="cp-tel"></p>
+    <label class="case" id="cp-verif-bloc"><input type="checkbox" name="verifie" id="cp-verif"> <span>J'ai appelé la personne et confirmé son identité</span></label>
+    <p class="aide">« Aspirant » ouvre un espace réduit : accueil, espace personnel, agenda, programmes et annonces. « En attente » retire l'accès.</p>
+    ${!attente && !moi ? `<p><button type="button" class="btn btn-sm btn-ghost" id="cp-mdp">Donner un mot de passe provisoire</button></p>` : ""}`;
+  $("#fenetre-ok").textContent = attente ? "Valider" : "Enregistrer";
+  $("#fenetre-suppr").hidden = moi;
   fenetre(async (form) => {
-    const { error } = await sb.rpc("valider_compte", { p_id: id, p_role: form.elements.role.value, p_membre: form.elements.membre.value || null }); if (error) throw error;
-    await recharger(["profils"]); rendre(); toast("Compte mis à jour.");
-  }, async () => {
+    const verifie = form.elements.verifie.checked;
+    const { error } = await sb.rpc("valider_compte", { p_id: id, p_role: form.elements.role.value, p_membre: form.elements.membre.value || null, p_identite_verifiee: verifie }); if (error) throw error;
+    await relire(["profils"]); rendre(); toast("Compte mis à jour.");
+  }, moi ? null : async () => {
     if (!confirm(`Supprimer le compte de ${p.nom || p.email} ? La personne ne pourra plus se connecter (sa fiche de membre est conservée).`)) return false;
     const { error } = await sb.rpc("supprimer_compte", { p_id: id }); if (error) throw error;
-    await recharger(["profils"]); rendre(); toast("Compte supprimé.");
+    await relire(["profils"]); rendre(); toast("Compte supprimé.");
   });
-  $("#fenetre-suppr").textContent = p.role === "attente" ? "Refuser" : "Supprimer le compte";
+  $("#fenetre-suppr").textContent = attente ? "Refuser" : "Supprimer le compte";
+  const suivre = (choix) => {
+    const m = membre($("#cp-m").value), change = $("#cp-m").value !== (p.membre_id || "");
+    const requis = !moi && $("#cp-role").value !== "attente" && (attente || (change && !!m));
+    $("#cp-verif-bloc").hidden = !requis; $("#cp-verif").required = requis; $("#cp-verif").checked = false;
+    if (choix && attente && m && /^aspirant/i.test(m.statut || "")) $("#cp-role").value = "aspirant";
+    $("#cp-tel").innerHTML = !requis || !m ? "" : m.telephone
+      ? `<a class="btn btn-sm btn-ghost" href="tel:${esc(String(m.telephone).replace(/\s/g, ""))}">Appeler ${esc(prenom(m))} : ${esc(m.telephone)}</a>` : `<span class="aide">Aucun numéro sur cette fiche. Vérifiez l'identité en personne.</span>`;
+  };
+  $("#cp-m").onchange = () => suivre(true); $("#cp-role").onchange = () => suivre(false); suivre(false);
   const bm = $("#cp-mdp");
   if (bm) bm.onclick = async () => {
     const mdp = Array.from(crypto.getRandomValues(new Uint8Array(6)), (b) => "ABCDEFGHJKMNPQRSTUVWXYZ23456789"[b % 31]).join("") + "-" + String(1000 + (crypto.getRandomValues(new Uint16Array(1))[0] % 9000));
@@ -1155,9 +1331,9 @@ function inscrits(pid) {
       <input type="number" min="0" max="100" data-ins="${i.membre_id}" data-k="progression" value="${i.progression || 0}" style="max-width:6rem" aria-label="Progression en %"> %</div></div>
       <button type="button" class="btn btn-sm btn-ghost" data-desins="${i.membre_id}">Retirer</button></li>`; }).join("") || `<li class="vide">Aucun inscrit.</li>`}</ul>`;
   fenetreInfo($("#fenetre-titre").textContent, $("#fenetre-corps").innerHTML, () => {
-    $("#in-ajout").onclick = async () => { const m = $("#in-m").value; if (!m) return; try { const { error } = await sb.from("inscriptions").insert({ programme_id: pid, membre_id: m }); if (error) throw error; await recharger(["inscriptions"]); rendre(); inscrits(pid); } catch (e) { erreur(e, "Inscription"); } };
-    document.querySelectorAll("[data-ins]").forEach((el) => { el.onchange = async () => { try { const v = el.dataset.k === "progression" ? Math.max(0, Math.min(100, Number(el.value) || 0)) : el.value; const { error } = await sb.from("inscriptions").update({ [el.dataset.k]: v }).eq("programme_id", pid).eq("membre_id", el.dataset.ins); if (error) throw error; await recharger(["inscriptions"]); rendre(); toast("Enregistré."); } catch (e) { erreur(e, "Enregistrement"); } }; });
-    document.querySelectorAll("[data-desins]").forEach((el) => { el.onclick = async () => { try { const { error } = await sb.from("inscriptions").delete().eq("programme_id", pid).eq("membre_id", el.dataset.desins); if (error) throw error; await recharger(["inscriptions"]); rendre(); inscrits(pid); } catch (e) { erreur(e, "Retrait"); } }; });
+    $("#in-ajout").onclick = async () => { const m = $("#in-m").value; if (!m) return; try { const { error } = await sb.from("inscriptions").insert({ programme_id: pid, membre_id: m }); if (error) throw error; await relire(["inscriptions"]); rendre(); inscrits(pid); } catch (e) { erreur(e, "Inscription"); } };
+    document.querySelectorAll("[data-ins]").forEach((el) => { el.onchange = async () => { try { const v = el.dataset.k === "progression" ? Math.max(0, Math.min(100, Number(el.value) || 0)) : el.value; const { error } = await sb.from("inscriptions").update({ [el.dataset.k]: v }).eq("programme_id", pid).eq("membre_id", el.dataset.ins); if (error) throw error; await relire(["inscriptions"]); rendre(); toast("Enregistré."); } catch (e) { erreur(e, "Enregistrement"); } }; });
+    document.querySelectorAll("[data-desins]").forEach((el) => { el.onclick = async () => { try { const { error } = await sb.from("inscriptions").delete().eq("programme_id", pid).eq("membre_id", el.dataset.desins); if (error) throw error; await relire(["inscriptions"]); rendre(); inscrits(pid); } catch (e) { erreur(e, "Retrait"); } }; });
   });
 }
 
@@ -1273,8 +1449,7 @@ async function enregistrerRessource(obj,x,form) {
     return false;
   }
   if (ancien && (nouveau || retirer)) await nettoyerFichier("bibliotheque", [ancien]);
-  try { await recharger(["ressources"]); }
-  catch (_) { await synchroniser(true); }
+  await relire(["ressources"]);
   return true;
 }
 function lecteurFichier(mime,url) {
@@ -1486,7 +1661,7 @@ function exporterOps() {
 }
 function exporter() {
   if (!peut("admin") || horsLigne) return;
-  const d = { application: "SDE Gestion", exporteLe: new Date().toISOString(), ...D }; delete d.profils;
+  const d = { application: "SDE Gestion", exporteLe: new Date().toISOString(), ...D }; delete d.profils; delete d.bilans; delete d.comptages;
   telecharger(`SDE-export-donnees-${isoJour(new Date())}.json`, JSON.stringify(d, null, 2), "application/json"); toast("Export téléchargé. Gardez-le en lieu sûr, car il contient des données personnelles.");
 }
 async function importerAncien() {
@@ -1502,7 +1677,7 @@ async function importerAncien() {
     if (ev.length) { const r = await sb.from("evenements").insert(ev.map((e) => ({ titre: e.titre || "Événement", date: e.date, heure: h(e.heure), fin: h(e.fin), lieu: e.lieu || null, type: e.type || null, description: e.description || null }))); if (r.error) throw r.error; }
     if (rs.length) { const r = await sb.from("ressources").insert(rs.map((x) => ({ titre: x.titre || "Ressource", type: x.type || "Lien", auteur: x.auteur || null, categorie: x.categorie || null, lien: x.lien || null, description: x.description || null, date: x.date || null }))); if (r.error) throw r.error; }
     if (an.length) { const r = await sb.from("annonces").insert(an.map((a) => ({ titre: a.titre || "Annonce", texte: a.texte || "", date: a.date || isoJour(new Date()) }))); if (r.error) throw r.error; }
-    await recharger(["evenements", "ressources", "annonces"]); rendre(); toast("Données de l'ancienne version reprises.");
+    await relire(["evenements", "ressources", "annonces"]); rendre(); toast("Données de l'ancienne version reprises.");
   } catch (e) { erreur(e, "Reprise"); }
 }
 
@@ -1536,6 +1711,12 @@ async function chargerProfil() {
   const { data, error } = await sb.from("profils").select("*").eq("id", session.user.id).maybeSingle();
   if (version !== versionDonnees) return;
   if (error) throw error;
+  if (data && data.role !== "attente") {
+    const d = await sb.rpc("mes_droits");
+    if (version !== versionDonnees) return;
+    if (d.error) throw d.error;
+    droits = { ...SANS_DROIT, ...d.data };
+  } else droits = SANS_DROIT;
   profil = data;
   await actualiserPhotoProfil();
 }
@@ -1633,7 +1814,8 @@ document.addEventListener("click", async (ev) => {
         ? `<ul class="liste">${operations.map(o => ligneOp(o, false)).join("")}</ul>`
         : '<p class="vide">Aucune cotisation enregistrée.</p>'}`);
     },
-    "export-ops": exporterOps,
+    "export-ops": exporterOps, "journal-ops": voirJournal,
+    "effacer-bilans": effacerBilans,
     voeu: () => { marquerVoeu(id); setTimeout(rendre, 300); }, "voir-voeu": () => voirVoeu(id),
     affiche: () => voirAffiche(id), "carte-membre": () => voirCarte(id), photo: () => choisirPhoto(id), "lien-fiche": () => lienFiche(id),
     "carte-telecharger": async () => exporterImage($("#canvas-carte"), `Carte-SDE-${(membre(id) || {}).matricule || "membre"}.png`, false),
@@ -1646,9 +1828,9 @@ document.addEventListener("click", async (ev) => {
     "voir-passes": () => { filtres.agenda.passes = true; rendre(); },
     "je-prie": async () => {
       const moi = D.priants.some((x) => x.priere_id === id && x.compte === session.user.id);
-      try { const r = moi ? await sb.from("priants").delete().eq("priere_id", id).eq("compte", session.user.id) : await sb.from("priants").insert({ priere_id: id }); if (r.error) throw r.error; await recharger(["priants"]); rendre(); if (!moi) toast("Merci ! Que Dieu exauce. 🙏"); } catch (e) { erreur(e, "Enregistrement"); }
+      try { const r = moi ? await sb.from("priants").delete().eq("priere_id", id).eq("compte", session.user.id) : await sb.from("priants").insert({ priere_id: id }); if (r.error) throw r.error; await relire(["priants"]); rendre(); if (!moi) toast("Merci ! Que Dieu exauce. 🙏"); } catch (e) { erreur(e, "Enregistrement"); }
     },
-    exaucee: async () => { const t = prompt("Gloire à Dieu ! Voulez-vous ajouter un témoignage ? (facultatif)"); if (t === null) return; try { const { error } = await sb.from("prieres").update({ exaucee: true, temoignage: t.trim() || null }).eq("id", id); if (error) throw error; await recharger(["prieres"]); rendre(); } catch (e) { erreur(e, "Enregistrement"); } },
+    exaucee: async () => { const t = prompt("Gloire à Dieu ! Voulez-vous ajouter un témoignage ? (facultatif)"); if (t === null) return; try { const { error } = await sb.from("prieres").update({ exaucee: true, temoignage: t.trim() || null }).eq("id", id); if (error) throw error; await relire(["prieres"]); rendre(); } catch (e) { erreur(e, "Enregistrement"); } },
     "suppr-priere": async () => { if (!confirm("Supprimer ce sujet de prière ?")) return; try { await supprimer("prieres", id); rendre(); } catch (e) { erreur(e, "Suppression"); } },
     "gerer-compte": () => gererCompte(id),
     "mon-nom": async () => { const n = prompt("Votre prénom et nom :", profil.nom || ""); if (n === null) return; try { const { error } = await sb.from("profils").update({ nom: n.trim() }).eq("id", profil.id); if (error) throw error; await chargerProfil(); rendre(); toast("Enregistré."); } catch (e) { erreur(e, "Enregistrement"); } },
@@ -1659,6 +1841,7 @@ document.addEventListener("click", async (ev) => {
 });
 document.addEventListener("input", (ev) => {
   const t = ev.target;
+  if (t.closest("#contenu form")) saisieEnCours = true;
   const maj = (obj, k, v) => { obj[k] = v; const pos = t.selectionStart; rendre(); const n = document.getElementById(t.id); if (n) { n.focus(); if (pos != null && n.setSelectionRange) n.setSelectionRange(pos, pos); } };
   if (t.id === "f-q") maj(filtres.membres, "q", t.value);
   if (t.id === "r-q") maj(filtres.biblio, "q", t.value);
@@ -1689,6 +1872,7 @@ document.addEventListener("change", (ev) => {
   if (t.id === "f-impl") { filtres.membres.implantation = t.value; rendre(); }
   if (t.id === "f-archives") { filtres.membres.archives = t.checked; rendre(); }
   if (t.id === "r-type") { filtres.biblio.type = t.value; rendre(); }
+  if (t.id === "esp-annee") { filtres.espace.annee = t.value; rendre(); }
   if (t.id === "fin-mois" && t.value) { filtres.finances.mois = t.value; rendre(); }
   if (t.id === "pref-jours") { prefs.rappelJours = Number(t.value); sauverPrefs(); toast("Enregistré."); }
   if (t.id === "x-sens") {
@@ -1720,11 +1904,12 @@ document.addEventListener("submit", async (ev) => {
     if (error || !data) { msg.textContent = error ? "Envoi impossible : vérifiez votre connexion et réessayez." : "Ce lien n'est plus valable."; return; }
     ficheEtat.etat = "merci"; rendre(); return;
   }
+  if (f.id === "form-bilan") { ev.preventDefault(); return enregistrerBilan(f); }
   if (f.id === "form-priere") {
     ev.preventDefault(); const sujet = f.elements.sujet.value.trim(); if (!sujet) return;
     try {
       const { error } = await sb.from("prieres").insert({ sujet, nom_affiche: f.elements.anonyme.checked ? null : (profil.nom || nomComplet(membre(profil.membre_id)) || "Un membre") }); if (error) throw error;
-      await recharger(["prieres"]); rendre(); toast("Votre sujet a été déposé. La famille prie avec vous. 🙏");
+      await relire(["prieres"]); rendre(); toast("Votre sujet a été déposé. La famille prie avec vous. 🙏");
     } catch (e) { erreur(e, "Dépôt"); }
   }
   if (f.id === "form-mouvement") {
@@ -1734,7 +1919,7 @@ document.addEventListener("submit", async (ev) => {
     const finances = { ...D.reglages.finances, devise: fd.f_devise, cotisationMensuelle: Number(fd.f_cotisation) || 0, moyens: fd.f_moyens.split(",").map((s) => s.trim()).filter(Boolean) };
     try {
       const { error } = await sb.from("reglages").upsert([{ cle: "mouvement", valeur: mouvement }, { cle: "messages", valeur: messages }, { cle: "finances", valeur: finances }]); if (error) throw error;
-      await recharger(["reglages"]); rendre(); toast("Réglages enregistrés.");
+      await relire(["reglages"]); rendre(); toast("Réglages enregistrés.");
     } catch (e) { erreur(e, "Enregistrement"); }
   }
 });
@@ -1756,6 +1941,8 @@ document.addEventListener("visibilitychange", () => {
 });
 window.addEventListener("online", () => {
   if (!session) return;
+  horsLigne = false;
+  afficherReseau();
   synchroniser(true).then(() => {
     if (!session || horsLigne || role() === "attente") return;
     for (const bucket of ["bibliotheque", "avatars-profil"]) {
@@ -1766,9 +1953,8 @@ window.addEventListener("online", () => {
 });
 window.addEventListener("offline", () => {
   if (!session) return;
-  viderDonnees();
   horsLigne = true;
-  rendre();
+  afficherReseau();
 });
 
 const depart = location.hash.slice(1);

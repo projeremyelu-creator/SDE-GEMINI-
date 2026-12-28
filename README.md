@@ -16,7 +16,8 @@ En ligne : https://gestion.mouvement-sde.org (ancienne adresse : https://projere
 | **Anniversaires** | Anniversaire du mouvement, 30 prochains jours, calendrier de l'année, vœux WhatsApp, **affiche d'anniversaire** générée automatiquement, lien **« Complète ta fiche »** pour les fiches incomplètes |
 | **Agenda** | Événements, **pointage des présences** (membres et visiteurs), assiduité, membres à recontacter, export vers l'agenda du téléphone |
 | **Prières** | Mur de prières : sujets (anonymes ou non), « Je prie », prières exaucées et témoignages |
-| **Finances** | Cotisations par mois et par membre, relance WhatsApp, offrandes, dîmes, dons, dépenses, moyens de paiement (Espèces, Orange Money, MTN MoMo, Wave…), bilans mensuel et annuel, export CSV. Chaque membre voit ses propres contributions |
+| **Mon espace** | Espace privé de chaque compte : signaux, cotisations mensuelles, dons spéciaux, cotisations exceptionnelles, présence aux rencontres, bilans hebdomadaires (spirituel, physique, mental, académique, financier) en courbes, parcours de formation |
+| **Finances** | Réservées au Leader et à la SG / TG : cotisations par mois et par membre, relance WhatsApp, offrandes, dîmes, dons, dépenses, moyens de paiement, bilans mensuel et annuel, export CSV, journal de toutes les actions |
 | **Bibliothèque** | Enseignements, livres, audios, vidéos ; lecture dans l'application (YouTube, Google Drive, fichiers audio et vidéo) |
 | **Programmes** | Soldier's Academy, ALPHA 12, Love School, IN FIRE : inscriptions, statut et progression |
 | **Annonces** | Rédiger une fois, épingler sur l'accueil, diffuser sur WhatsApp |
@@ -26,18 +27,24 @@ En ligne : https://gestion.mouvement-sde.org (ancienne adresse : https://projere
 
 ## Comptes et rôles
 
-Les données sont en ligne (Supabase, projet « SDE Gestion ») et partagées entre tous les téléphones. Chaque personne crée son compte (adresse e-mail et mot de passe) ; **un administrateur valide la demande** dans Réglages › Comptes, choisit le rôle et relie le compte à la fiche du membre.
+Les données sont en ligne (Supabase, projet « SDE Gestion ») et partagées entre tous les téléphones. Chaque personne crée son compte (adresse e-mail et mot de passe) ; **un administrateur appelle la personne, confirme son identité, puis valide la demande** dans Réglages › Comptes, choisit le rôle et relie le compte à la fiche du membre.
 
 | Rôle | Peut |
 |---|---|
-| Administrateur | Tout, y compris comptes, rôles et réglages |
+| Super administrateur | Leader et SG / TG propriétaires (`prive.proprietaires`) : tout, y compris les finances et la nomination des administrateurs et SG / TG |
+| Administrateur | Comptes, réglages, membres, agenda et contenus ; pas les finances |
 | Responsable | Membres, agenda et présences, contenus (bibliothèque, annonces, programmes), liens « Complète ta fiche » |
-| Trésorier | Finances |
-| Membre | Consulter, déposer des sujets de prière, voir ses contributions et sa carte |
+| SG / TG (`tresorier`) | Finances, en plus des droits de membre |
+| Membre | Consulter, déposer des sujets de prière, voir sa carte et son espace privé |
+| Aspirant | Accueil, son espace privé (sans finances), agenda, programmes et annonces ouverts aux aspirants |
+
+Les bilans personnels (`bilans_personnels`) sont lisibles par leur auteur seulement ; aucune règle n’en ouvre la lecture aux administrateurs.
 
 Les adresses des propriétaires du mouvement deviennent administrateur automatiquement après confirmation de l'adresse par e-mail. La sécurité est assurée dans la base (règles d'accès par rôle) : une personne non validée ne voit aucune donnée.
 
-Le mode hors connexion garde les fichiers publics de l’interface. Les données des membres, les contributions, les prières et les profils nécessitent une connexion.
+Le mode hors connexion garde les fichiers publics de l’interface. Les données des membres, les contributions, les prières et les profils nécessitent une connexion pour être chargés. Pendant une coupure, les données déjà affichées et la saisie en cours restent à l’écran, sans être enregistrées sur l’appareil.
+
+Tests des droits : `psql -f tests/droits_base.sql`, puis la migration `20261228210000`, puis `tests/droits.sql`, sur une base PostgreSQL locale vide.
 
 ## Les rappels
 

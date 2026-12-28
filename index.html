@@ -14,7 +14,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700&family=Cormorant+Garamond:wght@600;700&family=Montserrat:wght@400;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="styles.css?v=11">
+<link rel="stylesheet" href="styles.css?v=12">
 </head>
 <body>
 <header class="entete">
@@ -36,6 +36,7 @@
   <div id="panneau-plus-liste"></div>
 </dialog>
 
+<p class="bandeau-reseau" role="status" hidden></p>
 <main id="contenu" tabindex="-1"></main>
 
 <footer class="pied">
@@ -46,6 +47,7 @@
 <dialog id="fenetre" aria-labelledby="fenetre-titre">
   <form method="dialog" id="fenetre-form">
     <h2 id="fenetre-titre"></h2>
+    <p class="bandeau-reseau" role="status" hidden></p>
     <div id="fenetre-corps"></div>
     <div class="fenetre-actions">
       <button type="button" class="btn btn-danger" id="fenetre-suppr" hidden>Supprimer</button>
@@ -60,6 +62,6 @@
 
 <script src="lib/supabase.js"></script>
 <script src="lib/qrcode.js"></script>
-<script src="app.js?v=11"></script>
+<script src="app.js?v=12"></script>
 </body>
 </html>
