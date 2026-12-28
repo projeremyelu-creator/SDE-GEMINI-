@@ -424,3 +424,8 @@ h1, h2, h3, .stat b, .heros .grand, .date-bloc b, .compte, .annee-apercu b, .bil
 }
 /* La version Google de Cormorant n'a pas de chiffres alignés : les grands chiffres passent en Cinzel (charte). */
 .stat b, .heros .grand, .date-bloc b, .annee-apercu b { font-family: var(--marque); font-weight: 600; }
+
+/* Identité du programme ALPHA 12 uniquement. Fond clair pour le logo rouge et noir. */
+.alpha12-programme-logo,.alpha12-agenda-logo{display:block;object-fit:contain;background:#fff;border-radius:8px;padding:4px;max-width:100%;height:auto;aspect-ratio:1}
+.alpha12-programme-logo{width:96px;margin:0 0 .5rem}
+.alpha12-agenda-logo{width:48px;margin:0 0 .25rem}
