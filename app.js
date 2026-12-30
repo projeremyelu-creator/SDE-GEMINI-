@@ -60,8 +60,8 @@ const REGLAGES_DEFAUT = {
     entrees: ["Cotisation", "Cotisation exceptionnelle", "Don spécial", "Offrande", "Dîme", "Don", "Vente", "Autre entrée"], sorties: ["Loyer et charges", "Transport", "Logistique", "Social et humanitaire", "Communication", "Événement", "Autre dépense"] }
 };
 
-const TABLES = ["membres", "evenements", "presences", "ressources", "annonces", "prieres", "priants", "programmes", "inscriptions", "structures", "operations", "reglages", "profils", "comptages", "bilans", "demandes_assistance"];
-const vide = () => ({ membres: [], evenements: [], presences: [], ressources: [], annonces: [], prieres: [], priants: [], programmes: [], inscriptions: [], structures: [], operations: [], profils: [], comptages: [], bilans: [], demandes_assistance: [], reglages: JSON.parse(JSON.stringify(REGLAGES_DEFAUT)) });
+const TABLES = ["membres", "evenements", "presences", "ressources", "annonces", "prieres", "priants", "programmes", "inscriptions", "structures", "operations", "reglages", "profils", "comptages", "bilans", "demandes_assistance", "parcours"];
+const vide = () => ({ membres: [], evenements: [], presences: [], ressources: [], annonces: [], prieres: [], priants: [], programmes: [], inscriptions: [], structures: [], operations: [], profils: [], comptages: [], bilans: [], demandes_assistance: [], parcours: [], reglages: JSON.parse(JSON.stringify(REGLAGES_DEFAUT)) });
 
 /* ---------- État ---------- */
 const SANS_DROIT = { finances: false, super_admin: false };
@@ -214,6 +214,7 @@ const REQUETES = {
   reglages: () => sb.from("reglages").select("*"),
   demandes_assistance: () => sb.from("demandes_assistance").select("*").order("cree",{ascending:false}),
   comptages: () => sb.rpc("compte_presences"),
+  parcours: () => sb.from("parcours_jours").select("programme_id,jour,compte"),
   bilans: () => sb.from("bilans_personnels").select("*").order("semaine"),
   profils: () => peut("voirComptes") ? sb.from("profils").select("*").order("cree", { ascending: false }) : Promise.resolve({ data: profil ? [profil] : [] })
 };
@@ -357,6 +358,8 @@ const ICONES = {
   partager: '<circle cx="6" cy="12" r="2.5"/><circle cx="17.5" cy="5.5" r="2.5"/><circle cx="17.5" cy="18.5" r="2.5"/><path d="M8.2 10.8l7.1-4M8.2 13.2l7.1 4"/>',
   epingle: '<path d="M9 3.5h6l-1 6 3.5 3.5h-11L10 9.5z"/><path d="M12 13v7.5"/>',
   cloche: '<path d="M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 1.5h-15z"/><path d="M10 20.5h4"/>',
+  telephone: '<path d="M6 3.5h3l1.5 4.5-2 1.5a12 12 0 0 0 6 6l1.5-2 4.5 1.5v3a2 2 0 0 1-2.2 2A17 17 0 0 1 4 5.7a2 2 0 0 1 2-2.2z"/>',
+  coche: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
   fermer: '<path d="M6 6l12 12M18 6 6 18"/>'
 };
 const icone = (k, cls = "ico") => `<svg class="${cls}" viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${ICONES[k] || ""}</svg>`;
@@ -368,25 +371,26 @@ const ONGLETS = [
   ["annonces", "Annonces"], ["organisation", "Organisation"], ["carte", "Ma carte"], ["reglages", "Réglages"]
 ];
 const titreVue = (v) => (ONGLETS.find(([cle]) => cle === v) || [, ""])[1];
-/** Rubriques regroupées par usage : barre latérale (ordinateur) et panneau « Plus » (téléphone). */
+/** Rubriques regroupées par famille, comme dans MPA SDE : barre latérale (ordinateur) et panneau « Plus » (téléphone). */
 const GROUPES = [
   ["", ["accueil"]],
-  ["Communauté", ["membres", "anniversaires", "prieres", "annonces"]],
-  ["Activités", ["agenda", "programmes", "bibliotheque"]],
-  ["Gestion", ["finances", "organisation"]],
-  ["Personnel", ["espace", "carte", "reglages"]]
+  ["Commandement", ["membres", "finances", "organisation"], "commandement"],
+  ["Spiritualité", ["prieres", "annonces", "bibliotheque", "anniversaires"], "spiritualite"],
+  ["Missions", ["agenda", "programmes", "carte"], "missions"],
+  ["Mon compte", ["espace", "reglages"]]
 ];
+const familleDe = (v) => v === "accueil" ? "commandement" : (GROUPES.find(([, vues]) => vues.includes(v)) || [])[2] || "";
 /** Barre du bas sur téléphone : quatre rubriques fréquentes + « Plus ». */
 const barreBas = () => peut("finances") ? ["accueil", "membres", "agenda", "finances"] : role() === "aspirant" ? ["accueil", "espace", "agenda", "programmes"] : ["accueil", "espace", "membres", "agenda"];
 /** Rubriques ouvertes au compte connecté. La base applique les mêmes limites. */
 const ASPIRANT = ["accueil", "espace", "agenda", "programmes", "annonces", "reglages"];
 const voit = (v) => role() === "aspirant" ? ASPIRANT.includes(v) : v !== "finances" || peut("finances");
 let vue = "accueil";
-const filtres = { membres: { q: "", statut: "", implantation: "", completude: "", archives: false }, biblio: { q: "", type: "" }, agenda: { passes: false }, finances: { mois: isoMois(new Date()) }, espace: { annee: String(new Date().getFullYear()) }, reglages: { onglet: "compte" } };
+const filtres = { membres: { q: "", statut: "", implantation: "", completude: "", archives: false, ouvert: false }, biblio: { q: "", type: "" }, agenda: { passes: false }, finances: { mois: isoMois(new Date()) }, espace: { annee: String(new Date().getFullYear()), onglet: "bilan" }, reglages: { onglet: "compte" } };
 
 function construireOnglets() {
-  const bouton = (v, cls = "", court = false) => `<button type="button" data-vue="${v}" class="${cls}${v === vue ? " actif" : ""}" ${v === vue ? 'aria-current="page"' : ""}>${icone(v)}<span>${court ? titreVue(v).replace("Mon espace", "Espace") : titreVue(v)}</span></button>`;
-  const groupes = GROUPES.map(([titre, vues]) => [titre, vues.filter(voit)]).filter(([, vues]) => vues.length).map(([titre, vues]) => `<div class="nav-groupe">${titre ? `<p class="nav-titre">${titre}</p>` : ""}${vues.map((v) => bouton(v)).join("")}</div>`).join("");
+  const bouton = (v, cls = "", court = false) => `<button type="button" data-vue="${v}" class="${cls}${familleDe(v) ? ` fam-${familleDe(v)}` : ""}${v === vue ? " actif" : ""}" ${v === vue ? 'aria-current="page"' : ""}>${icone(v)}<span>${court ? titreVue(v).replace("Mon espace", "Espace") : titreVue(v)}</span></button>`;
+  const groupes = GROUPES.map(([titre, vues, fam]) => [titre, vues.filter(voit), fam]).filter(([, vues]) => vues.length).map(([titre, vues, fam]) => `<div class="nav-groupe">${titre ? `<p class="nav-titre${fam ? ` fam-${fam}` : ""}">${titre}</p>` : ""}${vues.map((v) => bouton(v)).join("")}</div>`).join("");
   $("#onglets").innerHTML = groupes;
   $("#panneau-plus-liste").innerHTML = groupes;
   $("#barre-bas").innerHTML = barreBas().map((v) => bouton(v, "", true)).join("")
@@ -406,7 +410,7 @@ function ouvrirPlus(ouvrir) {
   $("#btn-plus")?.setAttribute("aria-expanded", ouvrir ? "true" : "false");
 }
 function aller(v) {
-  if (v === "finances" && !peut("finances")) v = "espace";
+  if (v === "finances" && !peut("finances")) { v = "espace"; filtres.espace.onglet = "contributions"; }
   if (!VUES[v] || !voit(v)) v = "accueil";
   vue = v;
   marquerActif(v);
@@ -417,7 +421,7 @@ function aller(v) {
 function rendre() {
   saisieEnCours = false;
   afficherReseau();
-  if (profil && role() !== "attente" && derniereSynchro && !voit(vue)) { vue = vue === "finances" ? "espace" : "accueil"; history.replaceState(null, "", "#" + vue); marquerActif(vue); }
+  if (profil && role() !== "attente" && derniereSynchro && !voit(vue)) { if (vue === "finances") filtres.espace.onglet = "contributions"; vue = vue === "finances" ? "espace" : "accueil"; history.replaceState(null, "", "#" + vue); marquerActif(vue); }
   $("#nom-court").textContent = C().nomCourt || "SDE";
   const connecte = session && profil && role() !== "attente";
   $("#onglets").hidden = !connecte;
@@ -448,6 +452,7 @@ function rendre() {
   }
   const actif = document.activeElement; const garde = actif && actif.id && $("#contenu").contains(actif) && /INPUT|TEXTAREA/.test(actif.tagName) ? { id: actif.id, v: actif.value, pos: actif.selectionStart } : null;
   $("#contenu").innerHTML = (VUES[vue] || VUES.accueil)();
+  $("#contenu").className = familleDe(vue) ? `fam-${familleDe(vue)}` : "";
   if (vue === "carte") {
     const canvas = $("#canvas-carte"), m = membre(profil.membre_id);
     if (canvas && m) {
@@ -546,21 +551,21 @@ const VUES = {
     const auj = anniv ? anniversairesAVenir(0) : [];
     const bientot = anniv ? anniversairesAVenir(jours).filter((x) => x.p.dans > 0) : [];
     const suivant = anniv && !bientot.length ? anniversairesAVenir(366).find((x) => x.p.dans > 0) : null;
-    const avenir = D.evenements.filter((e) => e.date >= iso).sort(triEvt);
+    const avenir = D.evenements.filter((e) => e.date >= iso && !evtFini(e)).sort(triEvt);
     const [prochain, ...suite] = avenir;
-    const evtsJour = avenir.filter((e) => e.date === iso);
+    const evtsJour = D.evenements.filter((e) => e.date === iso && (!e.heure || instant(e.date, e.heure) - Date.now() < 900000)).sort(triEvt);
     const [ref, verset] = versetDuJour();
     const moi = membre(profil.membre_id), salut = moi ? prenom(moi) : (profil.nom || "").split(" ")[0];
 
     /* 1. Ce qui attend une décision ou un geste de la personne connectée. */
     const enAttente = peut("admin") ? D.profils.filter((p) => p.role === "attente").length : 0;
     const incompletes = peut("membres") ? actifs().filter((m) => !ficheComplete(m)).length : 0;
-    const tache = (ic, titre, texte, attrs) => `<li><button type="button" class="tache" ${attrs}><span class="tuile-ico">${icone(ic)}</span><span class="tache-corps"><b>${titre}</b><small>${texte}</small></span>${icone("suite", "ico chevron")}</button></li>`;
+    const tache = (fam, ic, titre, texte, attrs) => `<li><button type="button" class="tache fam-${fam}" ${attrs}><span class="tuile-ico">${icone(ic)}</span><span class="tache-corps"><b>${titre}</b><small>${texte}</small></span>${icone("suite", "ico chevron")}</button></li>`;
     const taches = [
-      ...(peut("agenda") ? evtsJour.map((e) => tache("agenda", "Pointer les présences", `${esc(e.titre)}${nbPresents(e.id) ? ` · ${pluriel(nbPresents(e.id), "présent")}` : ""}`, `data-act="pointer" data-id="${e.id}"`)) : []),
-      enAttente ? tache("personne", `Valider ${pluriel(enAttente, "demande")} d'accès`, "Un appel confirme l'identité avant l'ouverture du compte", 'data-act="aller" data-v="reglages" data-onglet="comptes"') : "",
-      incompletes ? tache("membres", `Compléter ${pluriel(incompletes, "fiche")}`, "Des informations manquent sur ces membres", 'data-act="aller" data-v="membres" data-completude="incomplete"') : "",
-      D.bilans.some((b) => b.semaine === lundi()) ? "" : tache("espace", "Faire mon bilan de la semaine", "Privé : vous seul pouvez le lire", 'data-act="aller" data-v="espace"')
+      ...(peut("agenda") ? evtsJour.map((e) => tache("missions", "agenda", "Pointer les présences", `${esc(e.titre)}${nbPresents(e.id) ? ` · ${pluriel(nbPresents(e.id), "présent")}` : ""}`, `data-act="pointer" data-id="${e.id}"`)) : []),
+      enAttente ? tache("commandement", "personne", `Valider ${pluriel(enAttente, "demande")} d'accès`, "Un appel confirme l'identité avant l'ouverture du compte", 'data-act="aller" data-v="reglages" data-onglet="comptes"') : "",
+      incompletes ? tache("commandement", "membres", `Compléter ${pluriel(incompletes, "fiche")}`, "Des informations manquent sur ces membres", 'data-act="aller" data-v="membres" data-completude="incomplete"') : "",
+      D.bilans.some((b) => b.semaine === lundi()) ? "" : tache("spiritualite", "espace", "Faire mon bilan de la semaine", "Privé : vous seul pouvez le lire", 'data-act="aller" data-v="espace" data-espace="bilan"')
     ].filter(Boolean);
 
     /* 2. Actions rapides : quatre au plus, selon les droits. */
@@ -591,7 +596,7 @@ const VUES = {
     const quand = prochain ? dansTexte(Math.round((parseISO(prochain.date) - aujourdhui()) / 86400000)) : "";
     const rdv = prochain ? `<p class="heros-etiquette">Prochain rendez-vous · <b>${quand}</b></p>
         <p class="heros-titre">${esc(prochain.titre)}</p>
-        <p>${[prochain.date !== iso && dateFr(prochain.date), prochain.heure && `à ${esc(prochain.heure.slice(0, 5))}`, prochain.lieu && (meet ? "Google Meet" : esc(prochain.lieu))].filter(Boolean).join(" · ")}</p>
+        <p>${[prochain.date !== iso && dateFr(prochain.date), prochain.heure && `à ${heureGmt(prochain)}`, prochain.lieu && (meet ? "Google Meet" : esc(prochain.lieu))].filter(Boolean).join(" · ")}</p>
         <p class="heros-actions">${meet ? `<a class="btn btn-clair" href="${esc(meet)}" target="_blank" rel="noopener noreferrer">Rejoindre la rencontre</a>` : ""}<button type="button" class="btn ${meet ? "btn-contour-clair" : "btn-clair"}" data-act="aller" data-v="agenda">Voir l'agenda</button><a class="btn btn-contour-clair" href="${lienWaLibre(texteEvt(prochain))}" target="_blank" rel="noopener" aria-label="Partager ce rendez-vous sur WhatsApp">${icone("partager")} Partager</a></p>`
       : `<p class="heros-etiquette">Prochain rendez-vous</p><p class="heros-titre">Aucun événement prévu</p>
         ${peut("agenda") ? `<p class="heros-actions"><button type="button" class="btn btn-clair" data-act="ajout-evt">Créer un événement</button></p>` : "<p>Les prochaines rencontres s'afficheront ici.</p>"}`;
@@ -608,12 +613,13 @@ const VUES = {
       <section class="heros"><div class="braises" aria-hidden="true">${braises}</div>
         <div class="heros-corps"><p class="heros-date">${dateFr(iso)}</p><h1>Bonjour${salut ? ` ${esc(salut)}` : ""}</h1>${rdv}</div>${fondation}</section>
       ${auj.length ? `<section class="carte fete-jour"><h2>${icone("anniversaires")} Anniversaire${auj.length > 1 ? "s" : ""} aujourd'hui</h2><ul class="liste">${auj.map(ligneAnniv).join("")}</ul></section>` : ""}
+      ${blocParcours()}
       <div class="accueil-duo">
         <div class="accueil-pile">
           ${taches.length ? `<section class="carte"><h2>À faire</h2><ul class="taches">${taches.join("")}</ul></section>` : ""}
           <section aria-labelledby="titre-actions"><h2 id="titre-actions" class="sr-only">Actions rapides</h2><div class="actions-rapides">${actions.join("")}</div></section>
         </div>
-        <section class="carte verset"><h2 class="verset-titre">Verset du jour</h2><blockquote>« ${esc(verset)} »</blockquote><p class="verset-ref"><cite>${esc(ref)}</cite> <small>Louis Segond 1910</small></p><button type="button" class="btn btn-sm btn-ghost" data-act="partager-verset">${icone("partager")} Partager</button></section>
+        <section class="carte verset"><h2 class="verset-titre">Verset du jour</h2><blockquote>« ${esc(verset)} »</blockquote><p class="verset-ref"><cite>${esc(ref)}</cite> <small>Louis Segond 1910</small></p><button type="button" class="btn btn-sm btn-ghost" data-act="partager-verset">${icone("partager")} Partager</button></section>
       </div>
       <section aria-labelledby="titre-reperes"><h2 id="titre-reperes" class="sr-only">Le mouvement en chiffres</h2><div class="reperes">${reperes.join("")}</div></section>
       ${D.annonces.filter((x) => x.epingle).map((x) => `<section class="carte annonce-epinglee"><h2>${icone("epingle")} ${esc(x.titre)}</h2><div class="message-apercu">${esc(x.texte)}</div></section>`).join("")}
@@ -630,25 +636,27 @@ const VUES = {
     const F = filtres.membres;
     const liste = membresFiltres();
     const incompletes = actifs().filter(m => !ficheComplete(m)).length;
+    const nbFiltres = [F.statut, F.implantation, F.completude, F.archives].filter(Boolean).length;
     const impl = [...new Set([...structuresDe("implantation").map((s) => s.nom), ...D.membres.map((m) => m.implantation).filter(Boolean)])];
     const stat = [...new Set([...STATUTS, ...D.membres.map((m) => m.statut).filter(Boolean)])];
     return `
-      <div class="outils"><h1>Membres</h1>
-        <input type="search" id="f-q" placeholder="Rechercher un nom, un téléphone, une fonction…" value="${esc(F.q)}" aria-label="Rechercher">
-        <select id="f-statut" aria-label="Statut"><option value="">Tous les statuts</option>${stat.map((s) => `<option ${s === F.statut ? "selected" : ""}>${esc(s)}</option>`).join("")}</select>
-        <select id="f-impl" aria-label="Implantation"><option value="">Toutes les implantations</option>${impl.map((s) => `<option ${s === F.implantation ? "selected" : ""}>${esc(s)}</option>`).join("")}</select>
-        ${peut("membres") ? `<button class="btn" data-act="ajout-membre">+ Nouveau membre</button>` : ""}
-        <select id="f-completude" aria-label="Complétude des fiches"><option value="">Toutes les fiches</option><option value="complete" ${F.completude === "complete" ? "selected" : ""}>Fiches complètes</option><option value="incomplete" ${F.completude === "incomplete" ? "selected" : ""}>Fiches incomplètes</option></select>
-        ${peut("membres") ? `<button class="btn btn-ghost" data-act="export-csv">Exporter tous les actifs (CSV)</button><button class="btn btn-ghost" data-act="export-selection">Exporter la sélection</button>` : ""}
-        <label class="case" style="margin:0"><input type="checkbox" id="f-archives" ${F.archives ? "checked" : ""}> Voir les archivés</label>
-      </div>
-      <section class="carte"><p class="aide" role="status">${pluriel(liste.length, "membre")} affiché(s) · ${incompletes} fiche(s) active(s) à compléter (date, année et lieu de naissance)</p>
+      <div class="tete-page"><h1>Membres</h1>
+        ${peut("membres") ? `<button class="btn" data-act="ajout-membre">+ Nouveau membre</button>
+        <details class="menu-actions"><summary class="btn btn-ghost" aria-label="Exporter">${icone("plus")}<span>Exporter</span></summary><div class="menu-liste"><button type="button" data-act="export-csv">Exporter tous les actifs (CSV)</button><button type="button" data-act="export-selection">Exporter la sélection</button></div></details>` : ""}</div>
+      <div class="recherche"><input type="search" id="f-q" placeholder="Nom, téléphone, fonction…" value="${esc(F.q)}" aria-label="Rechercher un membre">
+        <button type="button" class="btn btn-ghost" id="f-filtres" data-act="basculer-filtres" aria-expanded="${F.ouvert}" aria-controls="f-corps">Filtres${nbFiltres ? ` <span class="compteur">${nbFiltres}<span class="sr-only"> actifs</span></span>` : ""}</button>
+        <div class="filtres-corps" id="f-corps"${F.ouvert ? "" : " hidden"}><div><label for="f-statut">Statut</label><select id="f-statut"><option value="">Tous les statuts</option>${stat.map((s) => `<option ${s === F.statut ? "selected" : ""}>${esc(s)}</option>`).join("")}</select></div>
+          <div><label for="f-impl">Implantation</label><select id="f-impl"><option value="">Toutes les implantations</option>${impl.map((s) => `<option ${s === F.implantation ? "selected" : ""}>${esc(s)}</option>`).join("")}</select></div>
+          ${peut("membres") ? `<div><label for="f-completude">Fiches</label><select id="f-completude"><option value="">Toutes les fiches</option><option value="complete" ${F.completude === "complete" ? "selected" : ""}>Fiches complètes</option><option value="incomplete" ${F.completude === "incomplete" ? "selected" : ""}>Fiches incomplètes</option></select></div>` : ""}
+          <label class="case"><input type="checkbox" id="f-archives" ${F.archives ? "checked" : ""}> Voir les archivés</label>
+          ${nbFiltres ? `<button type="button" class="lien" data-act="effacer-filtres">Effacer les filtres</button>` : ""}</div></div>
+      <section class="carte"><p class="aide" role="status">${pluriel(liste.length, "membre affiché", "membres affichés")}${peut("membres") && incompletes ? ` · ${pluriel(incompletes, "fiche")} à compléter (date, année et lieu de naissance)` : ""}</p>
         ${liste.length ? `<ul class="liste">${liste.map((m) => `
           <li class="ligne cliquable" data-act="fiche-membre" data-id="${m.id}">
             ${pastille(m)}
             <div class="ligne-corps"><p class="ligne-titre"><button type="button" class="nom-fiche" data-act="fiche-membre" data-id="${m.id}" aria-label="Voir la fiche de ${esc(nomComplet(m))}">${esc(nomComplet(m))}</button></p>
-              <p class="ligne-sous">${[m.statut && `<span class="etiquette">${esc(m.statut)}</span>`, m.fonction && esc(m.fonction), m.anniv && `🎂 ${jourMois(m.anniv)}${m.annee ? " " + m.annee : ""}`, m.implantation && esc(m.implantation)].filter(Boolean).join(" · ")}</p></div>
-            <span class="ligne-actions">${m.telephone ? `<a class="btn btn-sm btn-ghost" href="tel:${esc(String(m.telephone).replace(/\s/g, ""))}" aria-label="Appeler">📞</a><a class="btn btn-sm btn-wa" href="${lienWa(m.telephone, "")}" target="_blank" rel="noopener" aria-label="Écrire sur WhatsApp">WhatsApp</a>` : ""}</span>
+              <p class="ligne-sous">${[m.statut && `<span class="etiquette">${esc(m.statut)}</span>`, m.fonction && esc(m.fonction), m.anniv && `<span class="avec-ico">${icone("anniversaires")}${jourMois(m.anniv)}${m.annee ? " " + m.annee : ""}</span>`, m.implantation && esc(m.implantation)].filter(Boolean).join(" · ")}</p></div>
+            <span class="ligne-actions">${m.telephone ? `<a class="btn btn-sm btn-ghost" href="tel:${esc(String(m.telephone).replace(/\s/g, ""))}" aria-label="Appeler ${esc(prenom(m))}">${icone("telephone")}</a><a class="btn btn-sm btn-wa" href="${lienWa(m.telephone, "")}" target="_blank" rel="noopener" aria-label="Écrire sur WhatsApp">WhatsApp</a>` : ""}</span>
           </li>`).join("")}</ul>` : `<p class="vide">Aucun membre ne correspond.</p>`}
       </section>`;
   },
@@ -660,18 +668,18 @@ const VUES = {
     const debut = new Date().getMonth(); const ordre = [...parMois.slice(debut), ...parMois.slice(0, debut)];
     return `
       <div class="outils"><h1>Anniversaires</h1>
-        <button class="btn btn-or" data-act="export-ics-anniv">📅 Ajouter les rappels à mon agenda</button>
-        <button class="btn btn-ghost" data-act="notifs">🔔 Activer les notifications</button></div>
+        <button class="btn btn-or" data-act="export-ics-anniv">${icone("agenda")} Ajouter les rappels à mon agenda</button>
+        <button class="btn btn-ghost" data-act="aller" data-v="reglages" data-onglet="rappels">${icone("cloche")} Notifications</button></div>
       <p class="aide" style="margin-top:-.5rem;margin-bottom:1rem">« Ajouter les rappels à mon agenda » crée un fichier à ouvrir sur le téléphone : chaque anniversaire (et celui du mouvement) revient tous les ans avec une alerte à 8 h, même si l'application est fermée.</p>
       <section class="carte"><h2>Anniversaire du mouvement</h2>
-        ${f ? `<ul class="liste"><li class="ligne"><span class="pastille rouge">🔥</span><div class="ligne-corps"><p class="ligne-titre">${f.annees} ans — ${dateFr(isoJour(f.p.date))}</p><p class="ligne-sous">${f.p.dans === 0 ? "C'est aujourd'hui !" : dansTexte(f.p.dans)} · ${esc(fondTxt())}</p></div>
+        ${f ? `<ul class="liste"><li class="ligne"><span class="pastille or">${f.annees}</span><div class="ligne-corps"><p class="ligne-titre">${f.annees} ans — ${dateFr(isoJour(f.p.date))}</p><p class="ligne-sous">${f.p.dans === 0 ? "C'est aujourd'hui !" : dansTexte(f.p.dans)} · ${esc(fondTxt())}</p></div>
           <span class="ligne-actions"><a class="btn btn-sm btn-wa" href="${lienWaLibre(messageFondation())}" target="_blank" rel="noopener">WhatsApp</a></span></li></ul>` : `<p>Date de fondation non renseignée.</p>`}</section>
       <section class="carte"><h2>Les 30 prochains jours</h2>${prochains.length ? `<ul class="liste">${prochains.map(ligneAnniv).join("")}</ul>` : `<p class="vide">Aucun anniversaire dans les 30 prochains jours.</p>`}</section>
       <section class="carte"><h2>Calendrier de l'année</h2>
         <ol class="annee-apercu" aria-label="Nombre d'anniversaires par mois">${ordre.map((mo) => `<li class="${mo.liste.length ? "plein" : ""}"><span>${MOIS_COURT[MOIS.indexOf(mo.nom)]}</span><b>${mo.liste.length}</b></li>`).join("")}</ol>
         ${avecDate.length ? "" : `<p class="vide">Aucune date d'anniversaire enregistrée pour l'instant.</p>`}
         ${ordre.filter((mo) => mo.liste.length).map((mo) => `<p class="mois-titre">${mo.nom[0].toUpperCase() + mo.nom.slice(1)} <small class="aide">· ${pluriel(mo.liste.length, "anniversaire")}</small></p>
-          ${mo.liste.length ? `<ul class="liste">${mo.liste.map((m) => `<li class="ligne"><span class="date-bloc"><b>${Number(m.anniv.slice(3))}</b><small>${MOIS_COURT[Number(m.anniv.slice(0, 2)) - 1]}</small></span><div class="ligne-corps"><p class="ligne-titre">${esc(nomComplet(m))}</p><p class="ligne-sous">${esc(m.fonction || m.statut || "")}</p></div><span class="ligne-actions"><button class="btn btn-sm btn-ghost" data-act="affiche" data-id="${m.id}">Affiche</button>${m.telephone ? `<a class="btn btn-sm btn-wa" href="${lienWa(m.telephone, messageAnniv(m))}" target="_blank" rel="noopener">Vœux</a>` : ""}</span></li>`).join("")}</ul>` : ""}`).join("")}
+          ${mo.liste.length ? `<ul class="liste">${mo.liste.map((m) => `<li class="ligne"><span class="date-bloc"><b>${Number(m.anniv.slice(3))}</b><small>${MOIS_COURT[Number(m.anniv.slice(0, 2)) - 1]}</small></span><div class="ligne-corps"><p class="ligne-titre">${esc(nomComplet(m))}</p><p class="ligne-sous">${esc(m.fonction || m.statut || "")}</p></div><span class="ligne-actions"><button class="btn btn-sm btn-ghost" data-act="affiche" data-id="${m.id}">Affiche</button>${m.telephone ? `<a class="btn btn-sm btn-wa" href="${lienWa(m.telephone, messageAnniv(m))}" target="_blank" rel="noopener">Envoyer les vœux</a>` : ""}</span></li>`).join("")}</ul>` : ""}`).join("")}
       </section>
       ${sansDate.length ? `<section class="carte"><h2>Date d'anniversaire manquante</h2><p class="aide">${peut("membres") ? "Envoyez à chacun un lien « Complète ta fiche » : il remplit lui-même sa date et son lieu de naissance." : "Ces fiches doivent être complétées par un responsable."}</p>
         <ul class="liste">${sansDate.map((m) => `<li class="ligne">${pastille(m)}<div class="ligne-corps"><p class="ligne-titre">${esc(nomComplet(m))}</p></div>${peut("membres") ? `<span class="ligne-actions"><button class="btn btn-sm" data-act="lien-fiche" data-id="${m.id}">Envoyer le lien</button></span>` : ""}</li>`).join("")}</ul></section>` : ""}`;
@@ -685,7 +693,7 @@ const VUES = {
     return `
       <div class="outils"><h1>Agenda et présences</h1>
         ${peut("agenda") ? `<button class="btn" data-act="ajout-evt">+ Nouvel événement</button>` : ""}
-        <button class="btn btn-ghost" data-act="export-ics-evt">📅 Exporter vers mon agenda</button></div>
+        <button class="btn btn-ghost" data-act="export-ics-evt">${icone("agenda")} Exporter vers mon agenda</button></div>
       <section class="carte"><h2>À venir</h2>${avenir.length ? `<ul class="liste">${avenir.map((e) => ligneEvt(e, true)).join("")}</ul>` : `<p class="vide">Aucun événement à venir.</p>`}</section>
       <section class="carte"><h2>Passés</h2>
         ${passes.length ? `<ul class="liste">${(filtres.agenda.passes ? passes : passes.slice(0, 8)).map((e) => ligneEvt(e, true)).join("")}</ul>
@@ -741,14 +749,13 @@ const VUES = {
         <input type="month" id="fin-mois" value="${esc(ym)}" aria-label="Mois">
         <button class="btn" data-act="ajout-op" data-v="entree">+ Entrée</button>
         <button class="btn btn-sortie" data-act="ajout-op" data-v="sortie">− Dépense</button>
-        <button class="btn btn-ghost" data-act="export-ops">Exporter ${annee} (CSV)</button>
-        <button class="btn btn-ghost" data-act="journal-ops">Journal des opérations</button></div>
+        <details class="menu-actions"><summary class="btn btn-ghost">Plus d'actions</summary><div class="menu-liste"><button type="button" data-act="export-ops">Exporter ${annee} (CSV)</button><button type="button" data-act="journal-ops">Journal des opérations</button></div></details></div>
       <p class="aide" style="margin-top:-.5rem;margin-bottom:1rem">Seuls le Leader et la SG / TG saisissent, modifient ou suppriment une opération. Chaque action est gardée au journal avec son auteur.</p>
       <section class="carte"><h2>Cotisations de ${moisFr(ym)}</h2>
         <p class="aide">${payes} sur ${eligibles.length} membres exigibles à jour · ${aConfirmer} à confirmer · ${cotis.length-eligibles.length-aConfirmer} non exigibles</p>
         <ul class="liste">${cotis.map(({ m, paye, attendu }) => `<li class="ligne">${pastille(m, paye ? "" : "gris")}
           <div class="ligne-corps"><p class="ligne-titre">${esc(nomComplet(m))}</p><p class="ligne-sous">
-            ${paye > 0 && paye < attendu ? `<span class="etiquette or">Partiel : ${argent(paye)}</span>` : ""}
+            ${paye > 0 && paye < attendu ? `<span class="etiquette or">Partiel : ${argent(paye)}</span> ` : ""}
             ${resume(paye,attendu)}</p></div>
           <span class="ligne-actions">${attendu>0?`<button class="btn btn-sm" data-act="ajout-cotis" data-id="${m.id}">Enregistrer</button>`:""}
             <button class="btn btn-sm btn-ghost" data-act="historique-cotis" data-id="${m.id}">Historique</button>
@@ -831,7 +838,7 @@ const VUES = {
     const liste = [...D.annonces].sort((a, b) => (b.epingle - a.epingle) || (b.date || "").localeCompare(a.date || ""));
     return `
       <div class="outils"><h1>Annonces</h1>${peut("contenu") ? `<button class="btn" data-act="ajout-ann">+ Nouvelle annonce</button>` : ""}</div>
-      ${liste.length ? liste.map((a) => `<section class="carte"><h2>${a.epingle ? "📌 " : ""}${esc(a.titre)}</h2><p class="aide">${dateFr(a.date)}</p>
+      ${liste.length ? liste.map((a) => `<section class="carte"><h2 class="titre-ico">${a.epingle ? icone("epingle") + " " : ""}${esc(a.titre)}</h2><p class="aide">${dateFr(a.date)}</p>
         <div class="message-apercu">${esc(a.texte)}</div>
         <p style="display:flex;gap:.5rem;flex-wrap:wrap;margin-top:.8rem">
           <a class="btn btn-wa btn-sm" href="${lienWaLibre(texteAnnonce(a))}" target="_blank" rel="noopener">Diffuser sur WhatsApp</a>
@@ -844,7 +851,7 @@ const VUES = {
     const bloc = (type, titre) => `<section class="carte"><h2>${titre}</h2>
       ${peut("admin") ? `<p><button class="btn btn-sm" data-act="ajout-struct" data-v="${type}">+ Ajouter</button></p>` : ""}
       <ul class="liste">${structuresDe(type).map((s) => { const r = membre(s.responsable_id); const n = membresDe(s).length; return `<li class="ligne">
-        <span class="pastille ${type === "pole" ? "or" : "rouge"}">${esc(s.code || "•")}</span>
+        <span class="pastille ${type === "pole" ? "or" : ""}">${esc(s.code || "•")}</span>
         <div class="ligne-corps"><p class="ligne-titre">${esc(s.nom)}</p><p class="ligne-sous">${pluriel(n, "membre")}${r ? ` · Responsable : ${esc(nomComplet(r))}` : " · Responsable à désigner"}</p>${s.description ? `<p class="ligne-sous">${esc(s.description)}</p>` : ""}</div>
         <span class="ligne-actions"><button class="btn btn-sm btn-ghost" data-act="voir-struct" data-id="${s.id}">Membres</button>${peut("admin") ? `<button class="btn btn-sm" data-act="edit-struct" data-id="${s.id}">Modifier</button>` : ""}</span></li>`; }).join("")}</ul></section>`;
     const a = actifs(); const compte = (f) => Object.entries(a.reduce((acc, m) => { const k = f(m) || "Non renseigné"; acc[k] = (acc[k] || 0) + 1; return acc; }, {})).sort((x, y) => y[1] - x[1]);
@@ -883,9 +890,9 @@ const VUES = {
     const c = C(); const fin = D.reglages.finances; const msg = D.reglages.messages;
     const enAttente = D.profils.filter((p) => p.role === "attente");
     const autres = D.profils.filter((p) => p.role !== "attente");
-    const ligneCompte = (p) => `<li class="ligne"><span class="pastille ${p.role === "attente" ? "rouge" : ""}">${esc((p.nom || p.email || "?")[0].toUpperCase())}</span>
-      <div class="ligne-corps"><p class="ligne-titre">${esc(p.nom || "(sans nom)")}</p><p class="ligne-sous">${esc(p.email)} · <span class="etiquette">${ROLES[p.role] || p.role}</span>${p.email_verifie ? "" : '<span class="etiquette rouge">E-mail non vérifié</span>'}${p.membre_id ? ` · fiche : ${esc(nomComplet(membre(p.membre_id)))}` : " · aucune fiche liée"}</p></div>
-      ${peut("admin") ? `<span class="ligne-actions"><button class="btn btn-sm ${p.role === "attente" ? "" : "btn-ghost"}" data-act="gerer-compte" data-id="${p.id}">${p.role === "attente" ? "Valider" : "Modifier"}</button></span>` : ""}</li>`;
+    const ligneCompte = (p) => `<li class="ligne"><span class="pastille ${p.role === "attente" ? "or" : ""}">${esc((p.nom || p.email || "?")[0].toUpperCase())}</span>
+      <div class="ligne-corps"><p class="ligne-titre">${esc(p.nom || "(sans nom)")}</p><p class="ligne-sous">${esc(p.email)} · <span class="etiquette">${ROLES[p.role] || p.role}</span>${p.email_verifie ? "" : '<span class="etiquette or">E-mail non vérifié</span>'}${p.membre_id ? ` · fiche : ${esc(nomComplet(membre(p.membre_id)))}` : " · aucune fiche liée"}</p></div>
+      ${peut("admin") ? `<span class="ligne-actions"><button class="btn btn-sm ${p.role === "attente" ? "btn-fort" : ""}" data-act="gerer-compte" data-id="${p.id}">${p.role === "attente" ? "Valider" : "Modifier"}</button></span>` : ""}</li>`;
     const ancien = localStorage.getItem("sde-gestion-v1");
     const onglets = [["compte", "Mon compte"], ["rappels", "Rappels"], ...(peut("voirComptes") ? [["comptes", enAttente.length ? `Comptes (${enAttente.length})` : "Comptes"]] : []), ...(peut("admin") ? [["mouvement", "Mouvement"]] : [])];
     let ong = filtres.reglages.onglet; if (!onglets.some(([k]) => k === ong)) ong = "compte";
@@ -897,11 +904,11 @@ const VUES = {
         <form id="form-photo-profil"><label for="photo-profil">Changer ma photo de profil</label><input id="photo-profil" type="file" name="photo" accept="image/jpeg,image/png,image/webp" required><p class="aide">JPEG, PNG ou WebP, 15 Mo maximum. Vérifiez l’aperçu avant d’enregistrer.</p><img id="photo-profil-apercu" class="avatar-profil" alt="Aperçu de la photo choisie" hidden><progress id="photo-profil-progression" aria-label="Envoi de la photo" hidden></progress><button class="btn" type="submit">Enregistrer ma photo</button><p class="aide" id="photo-profil-etat" role="status"></p></form></div></div>
         <p><a class="btn btn-ghost" href="installer.html">Installation Android</a></p><p><button class="btn btn-ghost" data-act="mfa-config">Double authentification (MFA)</button></p>
         <p class="aide">Dernière mise à jour des données : ${derniereSynchro ? new Date(derniereSynchro).toLocaleString("fr-FR") : "jamais"}${horsLigne ? " (connexion indisponible)" : ""}.</p>
-        <p style="display:flex;gap:.5rem;flex-wrap:wrap"><button class="btn btn-ghost" data-act="synchro">↻ Actualiser</button><button class="btn btn-ghost" data-act="mon-nom">Modifier mon nom</button><button class="btn btn-ghost" data-act="changer-mdp">Changer mon mot de passe</button><button class="btn btn-danger" data-act="deconnexion">Se déconnecter</button></p></section>
+        <p style="display:flex;gap:.5rem;flex-wrap:wrap"><button class="btn btn-ghost" data-act="synchro">↻ Actualiser</button><button class="btn btn-ghost" data-act="mon-nom">Modifier mon nom</button><button class="btn btn-ghost" data-act="changer-mdp">Changer mon mot de passe</button><button class="btn btn-ghost" data-act="deconnexion">Se déconnecter</button></p></section>
       <section class="carte"${cache("rappels")}><h2>Rappels sur ce téléphone</h2>
-        <ol><li><b>Agenda du téléphone</b> (recommandé) : les rappels sonnent même quand l'application est fermée.</li><li><b>Notifications</b> : un rappel des anniversaires et événements du jour à l'ouverture de l'application.</li></ol>
+        <h3>Notifications</h3>${reglagesNotifs()}<h3>Agenda du téléphone</h3><p class="aide">Chaque anniversaire revient tous les ans dans votre agenda, avec une alerte à 8 h.</p>
         <label for="pref-jours">Afficher les anniversaires à venir sur</label><select id="pref-jours" style="max-width:14rem">${[3, 7, 14, 30].map((n) => `<option value="${n}" ${Number(prefs.rappelJours) === n ? "selected" : ""}>${n} jours</option>`).join("")}</select>
-        <p style="display:flex;gap:.5rem;flex-wrap:wrap;margin-top:.8rem"><button class="btn btn-or" data-act="export-ics-anniv">📅 Rappels d'anniversaires (agenda)</button><button class="btn btn-ghost" data-act="notifs">🔔 Activer les notifications</button></p></section>
+        <p style="display:flex;gap:.5rem;flex-wrap:wrap;margin-top:.8rem"><button class="btn btn-or" data-act="export-ics-anniv">${icone("agenda")} Rappels d'anniversaires (agenda)</button></p></section>
       ${peut("voirComptes") ? `<section class="carte"${cache("comptes")}><h2>Comptes</h2>
         ${enAttente.length ? `<h3>Demandes en attente (${enAttente.length})</h3><ul class="liste">${enAttente.map(ligneCompte).join("")}</ul>` : `<p class="aide">Aucune demande en attente.</p>`}
         <h3 style="margin-top:1rem">Comptes actifs (${autres.length})</h3><ul class="liste">${autres.map(ligneCompte).join("")}</ul>
@@ -935,7 +942,7 @@ function ligneAnniv({ m, p }) {
   return `<li class="ligne"><span class="date-bloc"><b>${p.date.getDate()}</b><small>${MOIS_COURT[p.date.getMonth()]}</small></span>
     <div class="ligne-corps"><p class="ligne-titre">${esc(nomComplet(m))}</p><p class="ligne-sous">${p.dans === 0 ? "<b>Aujourd'hui</b>" : dansTexte(p.dans)}${age}${fait ? ' · <span class="etiquette">vœux envoyés ✓</span>' : ""}</p></div>
     <span class="ligne-actions">
-      ${m.telephone ? `<a class="btn btn-sm btn-wa" href="${lienWa(m.telephone, messageAnniv(m))}" target="_blank" rel="noopener" data-act="voeu" data-id="${m.id}">Vœux WhatsApp</a>` : ""}
+      ${m.telephone ? `<a class="btn btn-sm btn-wa" href="${lienWa(m.telephone, messageAnniv(m))}" target="_blank" rel="noopener" data-act="voeu" data-id="${m.id}">Envoyer les vœux</a>` : ""}
       <button class="btn btn-sm btn-ghost" data-act="affiche" data-id="${m.id}">Affiche</button>
       <button class="btn btn-sm btn-ghost" data-act="voir-voeu" data-id="${m.id}">Message</button></span></li>`;
 }
@@ -949,7 +956,7 @@ function ligneEvt(e, complet) {
   const passe = e.date <= isoJour(aujourdhui());
   return `<li class="ligne"><span class="date-bloc"><b>${d.getDate()}</b><small>${MOIS_COURT[d.getMonth()]}</small></span>
     <div class="ligne-corps">${/\b(?:alpha|aleph)\s*12\b/i.test(String(e.titre||"")) || D.programmes.some(p=>p.id===e.programme_id && /\b(?:alpha|aleph)\s*12\b/i.test(String(p.nom||""))) ? '<img class="alpha12-agenda-logo" src="alpha-12-logo-2027.png" width="48" height="48" alt="Logo officiel ALPHA 12" loading="lazy">' : ""}<p class="ligne-titre">${esc(e.titre)}</p>
-      <p class="ligne-sous">${[e.type && `<span class="etiquette rouge">${esc(e.type)}</span>`, e.heure && esc(e.heure.slice(0, 5) + (e.fin ? " – " + e.fin.slice(0, 5) : "")), e.lieu && esc(meet?"Google Meet":e.lieu), e.description&&esc(e.description), (n || e.visiteurs) && `✓ ${pluriel(n, "présent")}${e.visiteurs ? ` + ${pluriel(e.visiteurs, "visiteur")}` : ""}`].filter(Boolean).join(" · ")}</p></div>
+      <p class="ligne-sous">${[e.type && `<span class="etiquette mission">${esc(e.type)}</span>`, e.heure && esc(e.heure.slice(0, 5) + (e.fin ? " – " + e.fin.slice(0, 5) : "")), e.lieu && esc(meet?"Google Meet":e.lieu), e.description&&esc(e.description), (n || e.visiteurs) && `✓ ${pluriel(n, "présent")}${e.visiteurs ? ` + ${pluriel(e.visiteurs, "visiteur")}` : ""}`].filter(Boolean).join(" · ")}</p></div>
     <span class="ligne-actions">${meet?`<a class="btn btn-sm" href="${esc(meet)}" target="_blank" rel="noopener noreferrer">Rejoindre la rencontre</a>`:""}<a class="btn btn-sm btn-wa" href="${lienWaLibre(texteEvt(e))}" target="_blank" rel="noopener" aria-label="Partager sur WhatsApp">WhatsApp</a>
       ${complet && peut("agenda") && passe ? `<button class="btn btn-sm" data-act="pointer" data-id="${e.id}">Pointer</button>` : ""}
       ${complet && peut("agenda") ? `<button class="btn btn-sm" data-act="edit-evt" data-id="${e.id}">Modifier</button>` : ""}</span></li>`;
@@ -978,8 +985,61 @@ function membresDe(s) {
   });
 }
 function notifBandeau() {
-  if (!("Notification" in window) || Notification.permission !== "default") return "";
-  return `<section class="carte" style="margin-top:1rem"><h3 class="titre-ico">${icone("cloche")} Être prévenu des anniversaires</h3><p>Activez les notifications pour recevoir un rappel des anniversaires et rendez-vous du jour à l'ouverture de l'application.</p><button class="btn btn-sm" data-act="notifs">Activer</button></section>`;
+  if (push.etat !== "inactif" || Notification.permission === "denied") return "";
+  return `<section class="carte"><h3 class="titre-ico">${icone("cloche")} Être prévenu sans ouvrir l'application</h3><p>Un résumé le matin et un rappel 30 minutes avant chaque rencontre.</p><button class="btn btn-sm" data-act="notifs">Activer les notifications</button></section>`;
+}
+
+/* ---------- Heures (l'agenda est en GMT, heure d'Abidjan) ---------- */
+const instant = (date, heure) => new Date(`${date}T${heure.slice(0, 5)}:00Z`);
+/** « 20:00 », ou « 20:00 GMT, 15:00 chez vous » hors du fuseau d'Abidjan. */
+function heureGmt(e) {
+  const h = e.heure.slice(0, 5), d = instant(e.date, e.heure);
+  if (!d.getTimezoneOffset()) return esc(h);
+  return `${esc(h)} GMT, ${pad(d.getHours())}:${pad(d.getMinutes())} chez vous${isoJour(d) < e.date ? " la veille" : isoJour(d) > e.date ? " le lendemain" : ""}`;
+}
+function evtFini(e) {
+  if (!e.heure) return false;
+  const debut = instant(e.date, e.heure); let fin = e.fin ? instant(e.date, e.fin) : new Date(debut.getTime() + 7200000);
+  if (fin <= debut) fin = new Date(fin.getTime() + 86400000);
+  return fin < new Date();
+}
+
+/* ---------- Parcours de plusieurs jours (ALPHA 12, Oméga 12…) ---------- */
+const plusJours = (iso, n) => { const d = parseISO(iso); d.setDate(d.getDate() + n); return isoJour(d); };
+const joursDe = (p) => { const l = []; for (let j = p.debut; j <= p.fin && l.length < 32; j = plusJours(j, 1)) l.push(j); return l; };
+const parcoursEnCours = () => { const iso = isoJour(aujourdhui()); return D.programmes.filter((p) => p.actif !== false && p.debut && p.fin && p.fin > p.debut && p.fin <= plusJours(p.debut, 30) && iso >= plusJours(p.debut, -7) && iso <= plusJours(p.fin, 2)).sort((a, b) => a.debut.localeCompare(b.debut))[0]; };
+function blocParcours() {
+  const p = parcoursEnCours(); if (!p) return "";
+  const iso = isoJour(aujourdhui()), jours = joursDe(p), alpha = /\b(?:alpha|aleph)\s*12\b/i.test(p.nom), nom = alpha ? "ALPHA 12" : p.nom;
+  const faits = new Set(D.parcours.filter((x) => x.programme_id === p.id && x.compte === session.user.id).map((x) => x.jour));
+  const avant = iso < p.debut, dedans = iso >= p.debut && iso <= p.fin, rang = jours.indexOf(iso) + 1;
+  const seances = D.evenements.filter((e) => e.programme_id === p.id && e.date === (avant ? p.debut : iso)).sort(triEvt);
+  const direct = seances.find((e) => !evtFini(e) && lienMeetEvt(e.lieu));
+  const titreCourt = (e) => esc(e.titre.replace(/^al(pha|eph)\s*12\s*[·:–-]\s*/i, ""));
+  const presents = peut("membres") && dedans ? D.parcours.filter((x) => x.programme_id === p.id && x.jour === iso).length : 0;
+  const reste = Math.round((parseISO(p.debut) - aujourdhui()) / 86400000);
+  return `<section class="carte parcours fam-missions" aria-labelledby="titre-parcours">
+    <div class="parcours-tete">${alpha ? `<img src="alpha-12-logo-2027.png" width="64" height="64" alt="">` : ""}<div><h2 id="titre-parcours">${esc(nom)}${dedans ? ` · Jour ${rang} sur ${jours.length}` : ""}</h2>
+      <p>${avant ? `Commence ${dansTexte(reste)}, ${dateFr(p.debut)}.` : dedans ? `${faits.size} ${faits.size > 1 ? "jours vécus" : "jour vécu"} sur ${jours.length}` : `Terminé. Vous avez vécu ${pluriel(faits.size, "jour")} sur ${jours.length}.`}</p></div></div>
+    <ol class="parcours-jours" aria-label="Les ${jours.length} jours">${jours.map((j, i) => { const fait = faits.has(j), futur = j > iso, d = parseISO(j), lib = `Jour ${i + 1}, ${d.getDate()} ${MOIS[d.getMonth()]}`;
+      const dans = `${fait ? icone("coche") : `<b>${i + 1}</b>`}<small>${pad(d.getDate())}/${pad(d.getMonth() + 1)}</small>`;
+      return `<li>${futur ? `<span class="jour futur" aria-label="${lib}, à venir">${dans}</span>` : `<button type="button" class="jour${fait ? " fait" : ""}${j === iso ? " auj" : ""}" data-act="parcours-jour" data-id="${p.id}" data-v="${j}" aria-pressed="${fait}" aria-label="${lib} : j'ai participé">${dans}</button>`}</li>`; }).join("")}</ol>
+    ${seances.length && (avant || dedans) ? `<ul class="parcours-seances">${seances.map((e) => `<li${evtFini(e) ? ' class="passee"' : ""}><span>${titreCourt(e)}${avant ? ` (${dateCourte(e.date)})` : ""}</span><span>${e.heure ? heureGmt(e) : "toute la journée"}${evtFini(e) ? " · terminée" : ""}</span></li>`).join("")}</ul>` : ""}
+    ${dedans ? `<p class="actions-media"><button type="button" class="btn${faits.has(iso) ? " btn-ghost" : ""}" data-act="parcours-jour" data-id="${p.id}" data-v="${iso}" aria-pressed="${faits.has(iso)}">${faits.has(iso) ? `${icone("coche")} Participation enregistrée` : "J'ai participé aujourd'hui"}</button>${direct ? `<a class="btn btn-ghost" href="${esc(lienMeetEvt(direct.lieu))}" target="_blank" rel="noopener noreferrer">Rejoindre : ${titreCourt(direct)}</a>` : ""}</p>` : ""}
+    ${alpha && !(iso > p.fin) ? `<p class="aide">Jeûne du lever du jour à 15 h, heure locale. En cas de traitement, de problème de santé, de grossesse ou d'allaitement, demandez d'abord l'avis de votre médecin.</p>` : ""}
+    <p class="aide">Vos jours sont visibles par vous et par les responsables.${presents ? ` Aujourd'hui : ${pluriel(presents, "participation déclarée", "participations déclarées")}.` : ""}</p></section>`;
+}
+let jourEnCours = false;
+async function basculerJour(programme, jour) {
+  if (jourEnCours) return; jourEnCours = true;
+  const fait = D.parcours.some((x) => x.programme_id === programme && x.jour === jour && x.compte === session.user.id);
+  try {
+    const q = sb.from("parcours_jours");
+    const { error } = fait ? await q.delete().eq("programme_id", programme).eq("jour", jour).eq("compte", session.user.id) : await q.insert({ programme_id: programme, jour });
+    if (error && error.code !== "23505") throw error;
+    await relire(["parcours"]); rendre(); $(`.parcours-jours [data-v="${jour}"]`)?.focus({ preventScroll: true });
+    toast(fait ? "Jour retiré." : "Participation enregistrée. Que Dieu te fortifie !");
+  } catch (e) { erreur(e, "Enregistrement"); } finally { jourEnCours = false; }
 }
 
 /* ---------- Mon espace (privé) ---------- */
@@ -1059,28 +1119,33 @@ function vueEspace() {
   const parcours = D.inscriptions.filter((i) => i.membre_id === profil.membre_id);
   const cette = D.bilans.find((b) => b.semaine === lundi()) || {};
   const nonRelie = `<p class="vide">Votre compte n'est pas encore relié à votre fiche. Demandez-le à un administrateur.</p>`;
-  return `<div class="outils"><h1>Mon espace</h1><select id="esp-annee" aria-label="Année">${annees.map((a) => `<option ${a === annee ? "selected" : ""}>${a}</option>`).join("")}</select></div>
-    ${aspirant&&m?`<section class="carte"><h2>Parcours aspirant</h2><p>Quatre mois de participation et de formation de base, puis entretien et décision du comité.</p><ul><li>Début : ${m.admission_debut?dateCourte(m.admission_debut):"À renseigner"}</li><li>Participation : ${m.participation_validee?"Validée":"À valider"}</li><li>Formation : ${m.formation_base_validee?"Validée":"À valider"}</li><li>Entretien : ${m.entretien_comite?dateCourte(m.entretien_comite):"À planifier"}</li></ul><p>Aucune cotisation obligatoire avant validation.</p></section>`:""}
-    <section class="carte"><h2>Mes signaux</h2><ul class="signaux">${aspirant ? "" : signal(m ? signalCotisation(miennes,m)[0] : "gris", "Cotisation", m ? signalCotisation(miennes,m)[1] : "Fiche non reliée")}${signal(sigP[0], "Présence", sigP[1])}${etats.join("")}</ul></section>
-    ${aspirant ? "" : `<section class="carte"><h2>Mes contributions en ${annee}</h2>${!m ? nonRelie : `
-      <div class="grille"><div class="stat"><b>${total("Cotisation")}</b><span>Cotisations mensuelles · ${points("Cotisation")} points</span></div><div class="stat"><b>${total("Don spécial")}</b><span>Dons spéciaux · ${points("Don spécial")} points</span></div><div class="stat"><b>${total("Cotisation exceptionnelle")}</b><span>Cotisations exceptionnelles · ${points("Cotisation exceptionnelle")} points</span></div></div>
-      <p class="aide">Repères : un mois enregistré ou un don spécial / une cotisation exceptionnelle enregistré = un point. Aucun barème de mérite.</p>${graphColonnes({ titre: `Cotisation par mois, ${annee} (FCFA)`, valeurs: parMois, repere: attendu, fmt: (v) => argent(v) })}
-      <details><summary>Historique de mes contributions</summary>${miennes.length ? `<ul class="liste">${miennes.map((o) => ligneOp(o, false)).join("")}</ul>` : `<p class="vide">Aucune contribution enregistrée.</p>`}</details>`}</section>`}
-    <section class="carte"><h2>Ma présence aux rencontres</h2>${!m ? nonRelie : !pointes.length ? `<p class="vide">Aucune rencontre pointée pour l'instant.</p>` : `
-      <div class="presence">${anneau(taux, `Présent à ${nbP} rencontres sur ${pointes.length}`)}<p><b>${nbP} sur ${pointes.length}</b> rencontres pointées${m.adhesion ? " depuis votre entrée" : ""}.</p></div>
-      ${graphColonnes({ titre: `Rencontres suivies par mois, ${annee}`, valeurs: presMois.map((l) => l.filter(present).length), fmt: String, detail: (i) => presMois[i].length ? `${presMois[i].filter(present).length} sur ${presMois[i].length}` : "aucune rencontre pointée" })}
-      <details><summary>Dernières rencontres</summary><ul class="liste">${pointes.slice(0, 10).map((e) => `<li class="ligne"><div class="ligne-corps"><p class="ligne-titre">${esc(e.titre)}</p><p class="ligne-sous">${dateCourte(e.date)}</p></div><span class="etiquette ${present(e) ? "" : "rouge"}">${present(e) ? "Présent" : "Absent"}</span></li>`).join("")}</ul></details>`}</section>
-    ${aidesPersonnelles(m)}
-    <section class="carte"><h2>Mon évolution</h2><p class="prive">Vous seul voyez ces bilans dans l'application. Ni le Leader, ni les administrateurs, ni les responsables n'y ont accès.</p>
-      ${dernier && dernier.mental && dernier.mental <= 2 ? `<div class="message-apercu">Votre dernier bilan montre une période difficile. Vous n'êtes pas seul : parlez-en à une personne de confiance ou à un professionnel de santé. En cas de danger immédiat, appelez les secours de votre pays.</div>` : ""}
-      <div class="grille-2 courbes">${DOMAINES.map(([k, l]) => graphCourbe(k, l)).join("")}</div>
-      <form id="form-bilan"><h3>Mon bilan de la semaine du ${dateCourte(lundi())}</h3>
+  const onglets = [["bilan", "Bilan"], ...(aspirant ? [] : [["contributions", "Contributions"]]), ["presence", "Présence"], ...(m ? [["assistance", "Assistance"]] : [])];
+  const ong = onglets.some(([k]) => k === filtres.espace.onglet) ? filtres.espace.onglet : "bilan";
+  const partie = (k, html) => `<div class="espace-partie" id="esp-${k}"${k === ong ? "" : " hidden"}>${html}</div>`;
+  return `<div class="tete-page"><h1>Mon espace</h1>${["contributions", "presence"].includes(ong) ? `<select id="esp-annee" aria-label="Année">${annees.map((a) => `<option ${a === annee ? "selected" : ""}>${a}</option>`).join("")}</select>` : ""}</div>
+    <div class="sous-onglets defile" role="group" aria-label="Parties de mon espace">${onglets.map(([k, l]) => `<button type="button" class="${k === ong ? "actif" : ""}" data-act="onglet-espace" data-v="${k}" aria-pressed="${k === ong}">${l}</button>`).join("")}</div>
+    ${partie("bilan", `${aspirant&&m?`<section class="carte"><h2>Parcours aspirant</h2><p>Quatre mois de participation et de formation de base, puis entretien et décision du comité.</p><ul><li>Début : ${m.admission_debut?dateCourte(m.admission_debut):"À renseigner"}</li><li>Participation : ${m.participation_validee?"Validée":"À valider"}</li><li>Formation : ${m.formation_base_validee?"Validée":"À valider"}</li><li>Entretien : ${m.entretien_comite?dateCourte(m.entretien_comite):"À planifier"}</li></ul><p>Aucune cotisation obligatoire avant validation.</p></section>`:""}
+    <section class="carte"><form id="form-bilan"><h2>Mon bilan de la semaine du ${dateCourte(lundi())}</h2><p class="prive">Vous seul voyez ces bilans dans l'application. Ni le Leader, ni les administrateurs, ni les responsables n'y ont accès.</p>
         ${DOMAINES.map(([k, l]) => `<fieldset class="echelle"><legend>${l}</legend>${[1, 2, 3, 4, 5].map((n) => `<label title="${NIVEAUX[n]}"><input type="radio" name="${k}" value="${n}" ${cette[k] === n ? "checked" : ""} aria-label="${NIVEAUX[n]}"><span>${n}</span></label>`).join("")}</fieldset>`).join("")}
         <p class="aide">1 = très difficile · 5 = très bien. Remplissez les domaines de votre choix. Ce bilan est un repère personnel, pas un avis médical.</p>
         <label for="bl-note">Note personnelle (facultatif)</label><textarea id="bl-note" name="note" maxlength="1000">${esc(cette.note || "")}</textarea>
-        <p style="display:flex;gap:.5rem;flex-wrap:wrap;margin-top:.8rem"><button class="btn" type="submit">${cette.semaine ? "Mettre à jour mon bilan" : "Enregistrer mon bilan"}</button>${D.bilans.length ? `<button type="button" class="btn btn-ghost" data-act="effacer-bilans">Effacer tous mes bilans</button>` : ""}</p></form>
-      ${D.bilans.length ? `<details><summary>Tableau de mes bilans</summary><div class="tableau"><table><thead><tr><th>Semaine</th>${DOMAINES.map(([, l]) => `<th>${l}</th>`).join("")}</tr></thead><tbody>${[...D.bilans].reverse().map((b) => `<tr><td>${dateCourte(b.semaine)}</td>${DOMAINES.map(([k]) => `<td>${b[k] || "–"}</td>`).join("")}</tr>`).join("")}</tbody></table></div></details>` : ""}</section>
-    <section class="carte"><h2>Mon parcours de formation</h2>${parcours.length ? `<ul class="barres">${parcours.map((i) => `<li><span class="b-lib">${esc(D.programmes.find((p) => p.id === i.programme_id)?.nom || "Programme")} · ${esc(i.statut)}</span><span class="b-val">${i.progression || 0} %</span><span class="b-fond"><i style="width:${i.progression || 0}%"></i></span></li>`).join("")}</ul>` : `<p class="vide">Aucune inscription à un programme.</p>`}</section>`;
+        <p style="display:flex;gap:.5rem;flex-wrap:wrap;margin-top:.8rem"><button class="btn" type="submit">${cette.semaine ? "Mettre à jour mon bilan" : "Enregistrer mon bilan"}</button>${D.bilans.length ? `<button type="button" class="btn btn-ghost" data-act="effacer-bilans">Effacer tous mes bilans</button>` : ""}</p></form></section>
+    <section class="carte"><h2>Mes signaux</h2><ul class="signaux">${aspirant ? "" : signal(m ? signalCotisation(miennes,m)[0] : "gris", "Cotisation", m ? signalCotisation(miennes,m)[1] : "Fiche non reliée")}${signal(sigP[0], "Présence", sigP[1])}${etats.join("")}</ul>${dernier && dernier.mental && dernier.mental <= 2 ? `<div class="message-apercu">Votre dernier bilan montre une période difficile. Vous n'êtes pas seul : parlez-en à une personne de confiance ou à un professionnel de santé. En cas de danger immédiat, appelez les secours de votre pays.</div>` : ""}</section>
+    <section class="carte"><h2>Mon évolution</h2>
+      
+      <div class="grille-2 courbes">${DOMAINES.map(([k, l]) => graphCourbe(k, l)).join("")}</div>
+      
+      ${D.bilans.length ? `<details><summary>Tableau de mes bilans</summary><div class="tableau"><table><thead><tr><th>Semaine</th>${DOMAINES.map(([, l]) => `<th>${l}</th>`).join("")}</tr></thead><tbody>${[...D.bilans].reverse().map((b) => `<tr><td>${dateCourte(b.semaine)}</td>${DOMAINES.map(([k]) => `<td>${b[k] || "–"}</td>`).join("")}</tr>`).join("")}</tbody></table></div></details>` : ""}</section>`)}
+    ${aspirant ? "" : partie("contributions", `${aspirant ? "" : `<section class="carte"><h2>Mes contributions en ${annee}</h2>${!m ? nonRelie : `
+      <div class="grille"><div class="stat"><b>${total("Cotisation")}</b><span>Cotisations mensuelles · ${points("Cotisation")} points</span></div><div class="stat"><b>${total("Don spécial")}</b><span>Dons spéciaux · ${points("Don spécial")} points</span></div><div class="stat"><b>${total("Cotisation exceptionnelle")}</b><span>Cotisations exceptionnelles · ${points("Cotisation exceptionnelle")} points</span></div></div>
+      <p class="aide">Repères : un mois enregistré ou un don spécial / une cotisation exceptionnelle enregistré = un point. Aucun barème de mérite.</p>${graphColonnes({ titre: `Cotisation par mois, ${annee} (FCFA)`, valeurs: parMois, repere: attendu, fmt: (v) => argent(v) })}
+      <details><summary>Historique de mes contributions</summary>${miennes.length ? `<ul class="liste">${miennes.map((o) => ligneOp(o, false)).join("")}</ul>` : `<p class="vide">Aucune contribution enregistrée.</p>`}</details>`}</section>`}`)}
+    ${partie("presence", `<section class="carte"><h2>Ma présence aux rencontres</h2>${!m ? nonRelie : !pointes.length ? `<p class="vide">Aucune rencontre pointée pour l'instant.</p>` : `
+      <div class="presence">${anneau(taux, `Présent à ${nbP} rencontres sur ${pointes.length}`)}<p><b>${nbP} sur ${pointes.length}</b> rencontres pointées${m.adhesion ? " depuis votre entrée" : ""}.</p></div>
+      ${graphColonnes({ titre: `Rencontres suivies par mois, ${annee}`, valeurs: presMois.map((l) => l.filter(present).length), fmt: String, detail: (i) => presMois[i].length ? `${presMois[i].filter(present).length} sur ${presMois[i].length}` : "aucune rencontre pointée" })}
+      <details><summary>Dernières rencontres</summary><ul class="liste">${pointes.slice(0, 10).map((e) => `<li class="ligne"><div class="ligne-corps"><p class="ligne-titre">${esc(e.titre)}</p><p class="ligne-sous">${dateCourte(e.date)}</p></div><span class="etiquette ${present(e) ? "" : "gris"}">${present(e) ? "Présent" : "Absent"}</span></li>`).join("")}</ul></details>`}</section>
+    <section class="carte"><h2>Mon parcours de formation</h2>${parcours.length ? `<ul class="barres">${parcours.map((i) => `<li><span class="b-lib">${esc(D.programmes.find((p) => p.id === i.programme_id)?.nom || "Programme")} · ${esc(i.statut)}</span><span class="b-val">${i.progression || 0} %</span><span class="b-fond"><i style="width:${i.progression || 0}%"></i></span></li>`).join("")}</ul>` : `<p class="vide">Aucune inscription à un programme.</p>`}</section>`)}
+    ${m ? partie("assistance", aidesPersonnelles(m)) : ""}`;
 }
 async function enregistrerBilan(form) {
   const obj = { compte: session.user.id, semaine: lundi(), note: form.elements.note.value.trim() || null, maj: new Date().toISOString() };
@@ -1155,7 +1220,7 @@ function pointer(id) {
 /* ---------- Formulaires (fenêtre) ---------- */
 const optsMembres = () => actifs().sort(triNom).map((m) => [m.id, nomComplet(m)]);
 const SCHEMAS = {
-  membre: () => ({ titre: (x) => (x ? "Modifier le membre" : "Nouveau membre"), table: "membres", champs: [
+  membre: () => ({ titre: (x) => (x ? "Modifier le membre" : "Nouveau membre"), table: "membres", groupes: { prenoms: "Identité", telephone: "Contact", statut: "Dans le mouvement", eglise: "Autres informations" }, champs: [
     ["prenoms", "Prénoms", "text", { requis: true }], ["nom", "Nom", "text", { requis: true }],
     ["anniv", "Date d'anniversaire (jour et mois)", "anniv"], ["annee", "Année de naissance", "number", { min: 1900, max: 2100 }], ["lieu_naissance", "Lieu de naissance", "text"], ["sexe", "Sexe", "select", { options: ["Homme", "Femme"] }],
     ["telephone", "Téléphone / WhatsApp", "tel"], ["email", "E-mail", "email"],
@@ -1217,7 +1282,7 @@ function ouvrirForm(sorte, id, init = {}) {
   if(sorte==="membre"&&!x) S.champs.find(c=>c[0]==="statut")[3].options=["Aspirant·e"];
   const depart = (x && sorte === "op" ? { ...x, devise: deviseOperation(x) } : x) || Object.assign(["evt", "ann", "res"].includes(sorte) ? { date: isoJour(aujourdhui()) } : sorte === "membre" ? { statut: "Aspirant·e" } : sorte === "op" ? { devise: deviseDefaut(), date: isoJour(aujourdhui()) } : {}, init);
   $("#fenetre-titre").textContent = S.titre(x);
-  $("#fenetre-corps").innerHTML = `<div class="champs">${S.champs.map((c) => champHtml(c, depart[c[0]])).join("")}</div>${sorte === "res" ? formulaireFichier(depart) : ""}`;
+  $("#fenetre-corps").innerHTML = `<div class="champs">${S.champs.map((c) => `${S.groupes?.[c[0]] ? `<h3 class="large champs-groupe">${S.groupes[c[0]]}</h3>` : ""}${champHtml(c, depart[c[0]])}`).join("")}</div>${sorte === "res" ? formulaireFichier(depart) : ""}`;
   if (sorte === "res") {
     $("#res-fichier").addEventListener("change", () => {
       const f = $("#res-fichier").files[0]; if (!f) return;
@@ -1280,7 +1345,10 @@ function fenetre(onOk, onSuppr) {
   $("#fenetre-suppr").onclick = () => { if (onSuppr) occupe(onSuppr); };
   $("#fenetre-annuler").onclick = () => dlg.close();
   $("#fenetre-annuler").textContent = "Annuler"; $("#fenetre-annuler").hidden = !onSuppr && $("#fenetre-ok").textContent === "Fermer";
+  // Longs formulaires : plein écran sur téléphone. Le titre et les boutons restent toujours visibles.
+  dlg.classList.toggle("plein", $("#fenetre-corps").querySelectorAll("input, select, textarea").length > 6);
   if (!dlg.open) dlg.showModal();
+  $("#fenetre-corps").scrollTop = 0;
   const premier = form.querySelector("#fenetre-corps input:not([type=checkbox]), #fenetre-corps select, #fenetre-corps textarea"); if (premier) premier.focus();
 }
 function fenetreInfo(titre, html, apres) {
@@ -1320,7 +1388,7 @@ function ficheMembre(id) {
     ["Église d'origine", m.eglise], ["Ville / quartier", m.quartier], ["Assiduité", (peut("membres") || profil.membre_id === m.id) && a.texte], ["Programmes", ins.join(", ")], ["Notes", peut("membres") && m.notes]].filter((x) => x[1]);
   fenetreInfo(nomComplet(m), `
     <div class="fiche-tete">${urlPhoto(m) ? `<img src="${esc(urlPhoto(m))}" alt="Photo de ${esc(nomComplet(m))}" class="fiche-photo">` : `<span class="pastille fiche-photo">${esc(initiales(m))}</span>`}
-      <div>${m.actif === false ? '<span class="etiquette rouge">Archivé</span>' : ""}<p class="ligne-sous">${esc(m.implantation || "")}</p></div></div>
+      <div>${m.actif === false ? '<span class="etiquette gris">Archivé</span>' : ""}<p class="ligne-sous">${esc(m.implantation || "")}</p></div></div>
     <dl class="fiche">${infos.map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join("")}</dl>
     <p style="display:flex;gap:.4rem;flex-wrap:wrap;margin-top:1rem">
       ${m.telephone ? `<a class="btn btn-sm btn-wa" href="${lienWa(m.telephone, "")}" target="_blank" rel="noopener">WhatsApp</a><a class="btn btn-sm btn-ghost" href="tel:${esc(String(m.telephone).replace(/\s/g, ""))}">📞 Appeler</a>` : ""}
@@ -1378,7 +1446,7 @@ function gererCompte(id) {
   const roles = Object.entries(ROLES).filter(([k]) => !sensible.includes(k) || k === p.role || peut("superAdmin"));
   $("#fenetre-titre").textContent = attente ? "Valider la demande" : "Modifier le compte";
   $("#fenetre-corps").innerHTML = `<p><b>${esc(p.nom || "(sans nom)")}</b><br><span class="aide">${esc(p.email)} · inscrit le ${dateCourte(p.cree)}</span></p>
-    <p>${p.email_verifie ? '<span class="etiquette">E-mail vérifié</span>' : '<span class="etiquette rouge">E-mail non vérifié</span>'}</p>
+    <p>${p.email_verifie ? '<span class="etiquette">E-mail vérifié</span>' : '<span class="etiquette or">E-mail non vérifié</span>'}</p>
     ${!p.email_verifie && attente ? `<div class="message-apercu">N'importe qui peut saisir cette adresse. ${homonyme ? `Elle figure sur la fiche de <b>${esc(nomComplet(homonyme))}</b>, ce qui ne prouve pas que la demande vient de cette personne.` : "Elle ne figure sur aucune fiche."} Appelez la personne au numéro de sa fiche, pas à un numéro donné par le demandeur.</div>` : ""}
     <label for="cp-role">Rôle</label><select id="cp-role" name="role">${roles.map(([k, l]) => `<option value="${k}" ${k === (attente ? "membre" : p.role) ? "selected" : ""}>${l}</option>`).join("")}</select>
     <label for="cp-m">Fiche de membre correspondante</label><select id="cp-m" name="membre"><option value="">— aucune —</option>${actifs().sort(triNom).map((m) => `<option value="${m.id}" ${m.id === p.membre_id ? "selected" : ""} ${lies.has(m.id) ? "disabled" : ""}>${esc(nomComplet(m))}${lies.has(m.id) ? " (déjà reliée)" : ""}</option>`).join("")}</select>
@@ -1791,12 +1859,67 @@ async function importerAncien() {
 }
 
 /* ---------- Notifications ---------- */
+/* Notifications envoyées par le serveur, même quand l'application est fermée. */
+let push = { etat: "inconnu", matin: true, rencontres: true };
+const pushPossible = () => "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
+const octets = (s) => Uint8Array.from(atob(s.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0));
+const abonnementLocal = async () => pushPossible() ? (await navigator.serviceWorker.getRegistration())?.pushManager.getSubscription() : null;
+async function lireEtatPush() {
+  if (!pushPossible()) { push = { ...push, etat: "impossible" }; return; }
+  try {
+    const s = await abonnementLocal();
+    if (!s) { push = { ...push, etat: "inactif" }; return; }
+    const { data, error } = await sb.from("push_abonnements").select("matin,rencontres").eq("endpoint", s.endpoint).maybeSingle();
+    if (error) throw error;
+    push = data ? { etat: "actif", matin: data.matin, rencontres: data.rencontres } : { ...push, etat: "inactif" };
+  } catch (e) { console.error(e); push = { ...push, etat: "inconnu" }; }
+}
+async function enregistrerPush(s) {
+  const c = s.toJSON();
+  const { error } = await sb.rpc("push_abonner", { p_endpoint: c.endpoint, p_p256dh: c.keys.p256dh, p_auth: c.keys.auth, p_matin: push.matin, p_rencontres: push.rencontres });
+  if (error) throw error;
+}
+async function appelRappels(action) {
+  const { data, error } = await sb.functions.invoke("rappels", { body: { action } });
+  if (error) throw error;
+  return data;
+}
 async function activerNotifs() {
-  if (!("Notification" in window)) { toast("Ce navigateur ne gère pas les notifications. Utilisez plutôt l'export vers l'agenda."); return; }
-  const r = await Notification.requestPermission();
-  if (r === "granted") { prefs.notifDernier = ""; sauverPrefs(); verifierRappels(true); toast("Notifications activées."); }
-  else toast("Notifications refusées. Utilisez l'export vers l'agenda.");
-  rendre();
+  if (!pushPossible()) { toast("Cet appareil ne permet pas les notifications ici. Voir Réglages › Rappels."); return; }
+  const permission = await Notification.requestPermission();
+  if (permission !== "granted") { toast("Notifications refusées. Autorisez-les dans les réglages du téléphone."); rendre(); return; }
+  try {
+    const { cle } = await appelRappels("cle");
+    const reg = await navigator.serviceWorker.ready;
+    const ancien = await reg.pushManager.getSubscription(); if (ancien) await ancien.unsubscribe();
+    await enregistrerPush(await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: octets(cle) }));
+    push.etat = "actif"; rendre(); toast("Notifications activées sur cet appareil.");
+  } catch (e) { erreur(e, "Activation"); }
+}
+async function reglerNotifs() {
+  push.matin = $("#notif-matin").checked; push.rencontres = $("#notif-rencontres").checked;
+  try { const s = await abonnementLocal(); if (s) { await enregistrerPush(s); toast("Enregistré."); } }
+  catch (e) { erreur(e, "Enregistrement"); await lireEtatPush(); rendre(); }
+}
+async function essayerNotifs() {
+  try { const r = await appelRappels("essai"); toast(r.ok ? "Essai envoyé : la notification arrive." : "Aucun appareil n'a reçu l'essai. Désactivez puis réactivez les notifications."); }
+  catch (e) { erreur(e, "Essai"); }
+}
+/** À l'arrêt et à la déconnexion : l'appareil ne reçoit plus rien pour ce compte. */
+async function arreterNotifs() {
+  const s = await abonnementLocal(); if (!s) return;
+  await Promise.allSettled([sb.rpc("push_desabonner", { p_endpoint: s.endpoint }), s.unsubscribe()]);
+  push = { etat: "inactif", matin: true, rencontres: true };
+}
+function reglagesNotifs() {
+  const iphone = /iPhone|iPad/.test(navigator.userAgent);
+  if (push.etat === "impossible") return `<p class="message-apercu">${iphone ? "Sur iPhone : ouvrez gestion.mouvement-sde.org dans Safari, touchez Partager puis « Sur l'écran d'accueil », et ouvrez l'application depuis cette icône." : "Cette version ne reçoit pas les notifications. Ouvrez gestion.mouvement-sde.org dans Chrome, puis choisissez « Installer l'application » dans le menu."}</p>`;
+  if (push.etat !== "actif") return `${Notification.permission === "denied" ? `<p class="message-apercu">Les notifications sont bloquées pour ce site. Autorisez-les dans les réglages du navigateur, puis revenez ici.</p>` : ""}<p><button class="btn" data-act="notifs">Activer les notifications</button></p>`;
+  return `<p><span class="etiquette mission">Actives sur cet appareil</span></p>
+    <label class="case"><input type="checkbox" id="notif-matin" ${push.matin ? "checked" : ""}> Résumé du matin, à 7 h GMT : ${role() === "aspirant" ? "rencontres du jour" : "anniversaires et rencontres du jour"}</label>
+    <label class="case"><input type="checkbox" id="notif-rencontres" ${push.rencontres ? "checked" : ""}> Rappel 30 minutes avant chaque rencontre</label>
+    <p class="aide">Pour ALPHA 12, le rappel de la matinale arrive à 4 h GMT.</p>
+    <p class="actions-media"><button class="btn btn-ghost" data-act="notif-essai">Envoyer un essai</button><button class="btn btn-ghost" data-act="notif-arret">Désactiver sur cet appareil</button></p>`;
 }
 async function verifierRappels(force) {
   if (!("Notification" in window) || Notification.permission !== "granted" || !D.membres.length) return;
@@ -1849,7 +1972,7 @@ async function demarrerSession(s) {
     }catch(e){if(session?.user.id===identite){mfaAttente={facteur:null};rendre();}return;}
   }
   await synchroniser(true);
-  if (profil && !horsLigne && role() !== "attente") verifierRappels();
+  if (profil && !horsLigne && role() !== "attente") { await lireEtatPush(); if (push.etat !== "actif") verifierRappels(); if (["accueil", "reglages"].includes(vue) && !saisieEnCours) rendre(); }
 }
 async function soumettreAuth(form) {
   const msg = $("#auth-msg"); const f = form.elements; msg.textContent = "Veuillez patienter…";
@@ -1898,6 +2021,7 @@ document.addEventListener("click", async (ev) => {
   const onglet = ev.target.closest("#onglets button, #barre-bas button[data-vue], #panneau-plus button[data-vue]"); if (onglet) return aller(onglet.dataset.vue);
   if (ev.target.closest("#btn-plus")) return ouvrirPlus(true);
   if (ev.target.closest("#plus-fermer") || ev.target.id === "panneau-plus") return ouvrirPlus(false);
+  document.querySelectorAll("details.menu-actions[open]").forEach((d) => { if (!d.contains(ev.target) || ev.target.closest(".menu-liste button")) d.open = false; });
   const el = ev.target.closest("[data-act]"); if (!el) return;
   if (el.tagName === "LI" && ev.target.closest("a, button") && !ev.target.closest("a, button").dataset.act) return;
   const id = el.dataset.id;
@@ -1925,7 +2049,12 @@ document.addEventListener("click", async (ev) => {
       $("#fenetre-ok").textContent="Enregistrer";$("#fenetre-suppr").hidden=true;
       fenetre(async f=>{if(!confirm("Enregistrer cette décision sans créer de versement ?"))return false;await enregistrer("demandes_assistance",{statut:f.elements.decision.value},id);rendre();toast("Décision enregistrée.");});
     },
-    aller: () => { if ($("#fenetre").open) $("#fenetre").close(); if (el.dataset.onglet) filtres.reglages.onglet = el.dataset.onglet; if (el.dataset.completude) filtres.membres = { ...filtres.membres, q: "", statut: "", implantation: "", archives: false, completude: el.dataset.completude }; aller(el.dataset.v); },
+    aller: () => { if ($("#fenetre").open) $("#fenetre").close(); if (el.dataset.onglet) filtres.reglages.onglet = el.dataset.onglet; if (el.dataset.completude) filtres.membres = { ...filtres.membres, q: "", statut: "", implantation: "", archives: false, completude: el.dataset.completude, ouvert: true }; if (el.dataset.espace) filtres.espace.onglet = el.dataset.espace; aller(el.dataset.v); },
+    "onglet-espace": () => { filtres.espace.onglet = el.dataset.v; rendre(); $(`[data-act="onglet-espace"][data-v="${el.dataset.v}"]`)?.focus(); },
+    "effacer-filtres": () => { Object.assign(filtres.membres, { statut: "", implantation: "", completude: "", archives: false }); rendre(); $("#f-filtres")?.focus(); },
+    "basculer-filtres": () => { filtres.membres.ouvert = !filtres.membres.ouvert; rendre(); $("#f-filtres")?.focus(); },
+    "parcours-jour": () => basculerJour(id, el.dataset.v),
+    "notif-essai": essayerNotifs, "notif-arret": async () => { await arreterNotifs(); rendre(); toast("Notifications arrêtées sur cet appareil."); },
     "onglet-reglages": () => { filtres.reglages.onglet = el.dataset.v; rendre(); $(`[data-act="onglet-reglages"][data-v="${el.dataset.v}"]`)?.focus(); },
     "auth-mode": () => { modeAuth = el.dataset.v; rendre(); },
     "toggle-mdp": () => {
@@ -1935,6 +2064,7 @@ document.addEventListener("click", async (ev) => {
       el.setAttribute("aria-pressed", String(visible));
     },
     deconnexion: async () => {
+      await arreterNotifs().catch(() => {});
       await demarrerSession(null);
       const { error } = await sb.auth.signOut({ scope: "local" });
       if (error) throw error;
@@ -1991,6 +2121,7 @@ document.addEventListener("input", (ev) => {
   if (t.id === "f-q") maj(filtres.membres, "q", t.value);
   if (t.id === "r-q") maj(filtres.biblio, "q", t.value);
 });
+document.addEventListener("keydown", (ev) => { const d = ev.key === "Escape" && ev.target.closest?.("details.menu-actions[open]"); if (d) { d.open = false; d.querySelector("summary").focus(); } });
 document.addEventListener("change", (ev) => {
   const t = ev.target;
   if (t.id === "photo-profil") {
@@ -2012,13 +2143,14 @@ document.addEventListener("change", (ev) => {
     apercu.hidden = false;
     etat.textContent = fichier.name + " · " + formatTaille(fichier.size);
   }
-  if (t.id === "f-completude") { filtres.membres.completude = t.value; rendre(); }
-  if (t.id === "f-statut") { filtres.membres.statut = t.value; rendre(); }
-  if (t.id === "f-impl") { filtres.membres.implantation = t.value; rendre(); }
-  if (t.id === "f-archives") { filtres.membres.archives = t.checked; rendre(); }
+  if (t.id === "f-completude") { filtres.membres.completude = t.value; rendre(); $("#"+t.id)?.focus(); }
+  if (t.id === "f-statut") { filtres.membres.statut = t.value; rendre(); $("#"+t.id)?.focus(); }
+  if (t.id === "f-impl") { filtres.membres.implantation = t.value; rendre(); $("#"+t.id)?.focus(); }
+  if (t.id === "f-archives") { filtres.membres.archives = t.checked; rendre(); $("#"+t.id)?.focus(); }
   if (t.id === "r-type") { filtres.biblio.type = t.value; rendre(); }
   if (t.id === "esp-annee") { filtres.espace.annee = t.value; rendre(); }
   if (t.id === "fin-mois" && t.value) { filtres.finances.mois = t.value; rendre(); }
+  if (t.id === "notif-matin" || t.id === "notif-rencontres") reglerNotifs();
   if (t.id === "pref-jours") { prefs.rappelJours = Number(t.value); sauverPrefs(); toast("Enregistré."); }
   if (t.id === "x-sens") {
     const f = D.reglages.finances; const sel = $("#x-categorie"); const liste = t.value === "sortie" ? f.sorties : f.entrees;

@@ -1,6 +1,6 @@
 /* Service worker : seuls les fichiers publics de l’interface sont disponibles hors connexion. */
-const CACHE = "sde-gestion-v12.2";
-const FICHIERS = ["./", "index.html", "installer.html", "styles.css?v=12.2", "app.js?v=12.2", "lib/supabase.js", "lib/qrcode.js", "manifest.webmanifest", "logo-sde.png", "alpha-12-logo-2027.png", "icone-192.png", "icone-512.png"];
+const CACHE = "sde-gestion-v13.0";
+const FICHIERS = ["./", "index.html", "installer.html", "styles.css?v=13.0", "app.js?v=13.0", "lib/supabase.js", "lib/qrcode.js", "manifest.webmanifest", "logo-sde.png", "alpha-12-logo-2027.png", "icone-192.png", "icone-512.png"];
 
 self.addEventListener("install", (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FICHIERS)).then(() => self.skipWaiting()));
@@ -22,7 +22,13 @@ self.addEventListener("fetch", (e) => {
       .catch(() => caches.open(CACHE).then((c) => c.match(req, { ignoreSearch: req.mode === "navigate" }).then((r) => r || (pagePublique ? c.match(url.pathname.endsWith("installer.html") ? "installer.html" : "index.html") : Response.error()))))
   );
 });
+// Notification envoyée par le serveur, application ouverte ou fermée.
+self.addEventListener("push", (e) => {
+  let n = {}; try { n = e.data.json(); } catch (_) { /* contenu illisible */ }
+  e.waitUntil(self.registration.showNotification(n.titre || "SDE Gestion", { body: n.corps || "", icon: "icone-192.png", badge: "icone-192.png", tag: n.tag || "sde", data: { vue: /^[a-z]+$/.test(n.vue || "") ? n.vue : "accueil" } }));
+});
 self.addEventListener("notificationclick", (e) => {
   e.notification.close();
-  e.waitUntil(self.clients.matchAll({ type: "window" }).then((cs) => (cs[0] ? cs[0].focus() : self.clients.openWindow("./#anniversaires"))));
+  const vue = e.notification.data?.vue || "accueil";
+  e.waitUntil(self.clients.matchAll({ type: "window" }).then((cs) => (cs[0] ? cs[0].focus() : self.clients.openWindow("./#" + vue))));
 });
