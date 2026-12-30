@@ -611,7 +611,7 @@ const VUES = {
 
     return `<div class="accueil">
       <section class="heros"><div class="braises" aria-hidden="true">${braises}</div>
-        <div class="heros-corps"><p class="heros-date">${dateFr(iso)}</p><h1>Bonjour${salut ? ` ${esc(salut)}` : ""}</h1>${rdv}</div>${fondation}</section>
+        <div class="heros-corps"><div class="heros-tete"><img src="logo-sde.png" alt="" width="380" height="400"><div><p class="heros-date">${dateFr(iso)}</p><h1>Bonjour${salut ? ` ${esc(salut)}` : ""}</h1></div></div>${rdv}</div>${fondation}</section>
       ${auj.length ? `<section class="carte fete-jour"><h2>${icone("anniversaires")} Anniversaire${auj.length > 1 ? "s" : ""} aujourd'hui</h2><ul class="liste">${auj.map(ligneAnniv).join("")}</ul></section>` : ""}
       ${blocParcours()}
       <div class="accueil-duo">
