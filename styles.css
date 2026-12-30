@@ -735,3 +735,4 @@ button.jour { cursor: pointer; } button.jour:hover { background: var(--fam-fond)
 .anneau circle { stroke-width: 10; } .a-part { stroke-linecap: round; } .anneau text { font: 700 24px var(--corps); } .anneau tspan { font-size: 13px; }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
 .courbes .graph svg { max-width: 420px; } .pole-membres:disabled { opacity: 1; } .tache[data-act="deconnexion"] b, .tache[data-act="deconnexion"] .tuile-ico { color: var(--rouge); } #form-photo-profil .btn { margin-top: .6rem; }
+.carte + .duo { margin-top: 1rem; }
