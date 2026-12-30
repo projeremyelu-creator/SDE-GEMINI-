@@ -68,11 +68,11 @@ with contextlib.ExitStack() as stack:
             checks.append((name,bool(success))); print(("PASS " if success else "FAIL ")+name)
         html = (ROOT / "index.html").read_text(encoding="utf-8")
         worker = (ROOT / "sw.js").read_text(encoding="utf-8")
-        for asset in ["styles.css?v=14.0", "app.js?v=14.0"]:
+        for asset in ["styles.css?v=15.0", "app.js?v=15.0"]:
             check(f"Ressource versionnée et précachée {asset}", asset in html and asset in worker)
         for w in [320,390,768,1440]:
             ctx,page=new_page(w)
-            page.goto(base); page.get_by_role("heading",name="Connexion").wait_for()
+            page.goto(base); page.get_by_role("heading",name="Entrez, Soldat").wait_for()
             page.screenshot(path=str(CAPTURES / f"connexion-{w}.png"))
             check(f"Connexion sans débordement {w}",page.evaluate("document.documentElement.scrollWidth===innerWidth"))
             check(f"Mot de passe affichable {w}",page.get_by_role("button",name="Afficher le mot de passe").count()==1)
@@ -165,6 +165,7 @@ with contextlib.ExitStack() as stack:
             check("Valeur lisible au clavier",page.get_by_text("Janvier :",exact=False).count()==1)
             check("Contributions ouvertes en premier, bilan masqué",page.locator("#esp-contributions").is_visible() and page.locator("#esp-bilan").is_hidden())
             page.get_by_role("button",name="Bilan",exact=True).click()
+            page.get_by_role("button",name="Physique",exact=True).click()
             page.locator('input[name="physique"][value="4"]').check(force=True)
             page.evaluate("synchroniser(true)"); page.wait_for_timeout(200)
             check("Bilan non effacé par l'actualisation",page.locator('input[name="physique"][value="4"]').is_checked())
@@ -308,6 +309,29 @@ with contextlib.ExitStack() as stack:
         for v in ["agenda","programmes","annonces","bibliotheque","organisation","membres"]:
             page.evaluate("v=>aller(v)",v); check(f"V14 membre sans action de gestion : {v}",page.locator('#contenu [data-act^="edit-"],#contenu [data-act^="ajout-"],#contenu [data-act="pointer"],#contenu [data-act="inscrits"]').count()==0)
         ctx.close()
+        # V15 : l'image suit le prochain rendez-vous
+        for w in [320,390,820,1366]:
+            for quand,moment in {"2027-01-05T12:00:00Z":"vallee","2027-01-06T00:00:00Z":"lampe","2027-01-06T04:45:00Z":"lampe","2027-01-06T12:00:00Z":"vallee","2027-01-06T16:00:00Z":"assemblee","2027-01-06T20:30:00Z":"assemblee"}.items():
+                ctx=browser.new_context(viewport={"width":w,"height":800},service_workers="block",timezone_id="Africa/Abidjan"); page=ctx.new_page(); err=[]; page.on("pageerror",lambda e:err.append(str(e)))
+                page.route("**/lib/supabase.js*",lambda route:route.fulfill(body=mock+MOCK_ALPHA,content_type="text/javascript")); page.route("**/fonts.googleapis.com/**",lambda route:route.abort())
+                page.clock.set_fixed_time(quand); page.goto(base+"?connecte&membre#accueil"); page.locator(".heros").wait_for()
+                check(f"V15 accueil {quand[5:16]} : {moment} {w}",page.locator(f".heros.moment-{moment}").count()==1 and page.evaluate("document.documentElement.scrollWidth<=innerWidth") and page.evaluate("[...document.querySelectorAll('.heros a,.heros button')].every(e=>{const r=e.getBoundingClientRect();return r.height>=43.5&&r.right<=innerWidth})") and not err)
+                check(f"V15 la marche est réservée aux administrateurs {quand[5:16]} {w}",page.locator(".marche").count()==0)
+                ctx.close()
+            ctx,page=new_page(w); page.goto(base+"?connecte#accueil"); page.locator(".heros").wait_for()
+            check(f"V15 administrateur : la marche {w}",page.locator(".marche").count()==1)
+            page.locator('.heros video.pret').wait_for(state="attached",timeout=8000); page.locator(".film-pause").click()
+            check(f"V15 pause des images {w}",page.locator("video").count()==0 and page.get_by_role("button",name="Animer les images").count()==1 and page.evaluate("JSON.parse(localStorage.getItem(PREFS_CLE)).film===false"))
+            page.get_by_role("button",name="Animer les images").click(); page.locator(".heros video").wait_for(state="attached")
+            page.evaluate("aller('espace')"); check(f"V15 bilan : un domaine à la fois {w}",page.locator("#form-bilan .echelle:visible").count()==1 and page.get_by_role("heading",name="Sentinelle, où en êtes-vous ?").count()==1)
+            page.locator("#form-bilan .echelle:visible label").nth(3).click(); page.wait_for_timeout(600)
+            check(f"V15 bilan : passe au domaine suivant et garde la note {w}",page.locator("#form-bilan .echelle:visible legend").inner_text()=="Physique" and page.locator('input[name="spirituel"][value="4"]').is_checked())
+            page.evaluate("aller('organisation')"); check(f"V15 nations {w}",page.locator(".nations h2").is_visible() and page.evaluate("document.documentElement.scrollWidth<=innerWidth"))
+            ctx.close()
+        ctx=browser.new_context(viewport={"width":390,"height":800},service_workers="block",reduced_motion="reduce"); page=ctx.new_page()
+        page.route("**/lib/supabase.js*",lambda route:route.fulfill(body=mock,content_type="text/javascript")); page.route("**/fonts.googleapis.com/**",lambda route:route.abort())
+        page.goto(base+"?connecte#accueil"); page.locator(".heros").wait_for(); page.wait_for_timeout(700)
+        check("V15 moins d'animations : aucun film chargé",page.locator("video").count()==0 and page.locator(".film-pause").count()==0); ctx.close()
         browser.close()
         print(f"{sum(v for _,v in checks)}/{len(checks)} vérifications réussies.")
         if not BASELINE and not all(v for _,v in checks):sys.exit(1)

@@ -73,8 +73,8 @@ const photos = new Map(); // chemin -> URL signée et son expiration
 const PREFS_CLE = "sde-prefs";
 function lirePrefs() { try { return JSON.parse(localStorage.getItem(PREFS_CLE) || "{}") || {}; } catch { return {}; } }
 const anciennesPrefs = lirePrefs();
-const prefs = { rappelJours: anciennesPrefs.rappelJours || 7, notifDernier: anciennesPrefs.notifDernier || "", voeux: {} };
-const sauverPrefs = () => localStorage.setItem(PREFS_CLE, JSON.stringify({ rappelJours: prefs.rappelJours, notifDernier: prefs.notifDernier }));
+const prefs = { rappelJours: anciennesPrefs.rappelJours || 7, notifDernier: anciennesPrefs.notifDernier || "", voeux: {}, film: anciennesPrefs.film !== false };
+const sauverPrefs = () => localStorage.setItem(PREFS_CLE, JSON.stringify({ rappelJours: prefs.rappelJours, notifDernier: prefs.notifDernier, film: prefs.film }));
 try { sauverPrefs(); } catch (_) {}
 const C = () => D.reglages.mouvement;
 
@@ -365,6 +365,7 @@ const ICONES = {
   modifier: '<path d="M4 20l1-4.5L16.5 4a2 2 0 0 1 3 0l.5.5a2 2 0 0 1 0 3L8.500 19z"/><path d="M14.500 6l3.500 3.500"/>',
   supprimer: '<path d="M4.500 7h15"/><path d="M9.500 7V4.500h5V7"/><path d="M6.500 7l1 13h9l1-13"/><path d="M10.500 11v5M13.500 11v5"/>',
   telecharger: '<path d="M12 4v11"/><path d="M7.500 11l4.500 4.500L16.500 11"/><path d="M4.500 20h15"/>',
+  pause: '<path d="M8.5 5.5v13M15.5 5.5v13"/>',
   lire: '<path d="M8 5.500v13l10.500-6.500z"/>',
   document: '<path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4"/><path d="M9 12h6M9 16h6"/>',
   audio: '<path d="M4 14v-2a8 8 0 0 1 16 0v2"/><rect x="3" y="14" width="4.500" height="6.500" rx="1.500"/><rect x="16.500" y="14" width="4.500" height="6.500" rx="1.500"/>',
@@ -447,7 +448,7 @@ function rendre() {
   $("#onglets").hidden = !connecte;
   $("#barre-bas").hidden = !connecte;
   if (!connecte) ouvrirPlus(false);
-  document.body.classList.toggle("connecte", !!connecte);
+  document.body.classList.toggle("connecte", !!connecte); document.body.classList.remove("sur-image"); document.body.classList.toggle("page-sceau", !session && !location.hash.startsWith("#fiche/"));
   $("#etat").innerHTML = connecte ? `<button class="btn-icone" data-act="aller" data-v="reglages" title="Mon compte">${photoProfilUrl ? `<img class="avatar-entete" src="${esc(photoProfilUrl)}" alt="">` : ""}${esc(profil.nom || profil.email || "Compte")}</button>` : "";
   if (location.hash.startsWith("#fiche/")) { $("#contenu").innerHTML = PAGES.fiche(); return; }
   if (!session) { $("#contenu").innerHTML = PAGES.connexion(); return; }
@@ -473,6 +474,7 @@ function rendre() {
   const actif = document.activeElement; const garde = actif && actif.id && $("#contenu").contains(actif) && /INPUT|TEXTAREA/.test(actif.tagName) ? { id: actif.id, v: actif.value, pos: actif.selectionStart } : null;
   $("#contenu").innerHTML = (VUES[vue] || VUES.accueil)();
   $("#contenu").className = familleDe(vue) ? `fam-${familleDe(vue)}` : "";
+  poserFilms();
   if (vue === "carte") {
     const canvas = $("#canvas-carte"), m = membre(profil.membre_id);
     if (canvas && m) {
@@ -491,10 +493,10 @@ function rendre() {
 let modeAuth = "connexion";
 const PAGES = {
   connexion() {
-    const titres = { connexion: "Connexion", inscription: "Créer mon compte", oubli: "Mot de passe oublié", nouveau: "Nouveau mot de passe" };
-    return `<section class="carte auth">
-      <img src="logo-sde.png" alt="" width="90" height="92" class="auth-logo">
-      <p class="auth-kicker">ESPACE MEMBRES · SDE</p><h1>${titres[modeAuth]}</h1>
+    const titres = { connexion: "Entrez, Soldat", inscription: "Créer mon compte", oubli: "Mot de passe oublié", nouveau: "Nouveau mot de passe" };
+    return `<section class="auth sceau${modeAuth === "connexion" ? "" : " petit"}">
+      <img src="images/sceau.webp" alt="Logo SDE en relief rouge sur papier ivoire" width="780" height="792" class="sceau-image">
+      <h1>${titres[modeAuth]}</h1>
       <p class="aide">Espace réservé aux membres du Mouvement Prophético-Apostolique Soldats de l'Éternel.</p>
       <form id="form-auth">
         ${modeAuth === "inscription" ? `<label for="a-nom">Prénom et nom</label><input id="a-nom" name="nom" required autocomplete="name">` : ""}
@@ -504,9 +506,10 @@ const PAGES = {
         <p><button class="btn" type="submit" style="width:100%;justify-content:center">${{ connexion: "Se connecter", inscription: "Créer mon compte", oubli: "Recevoir le lien", nouveau: "Enregistrer le mot de passe" }[modeAuth]}</button></p>
       </form>
       <p class="auth-liens">
-        ${modeAuth !== "connexion" ? `<button class="lien" data-act="auth-mode" data-v="connexion">J'ai déjà un compte</button>` : `<button class="lien" data-act="auth-mode" data-v="inscription">Créer mon compte</button> · <button class="lien" data-act="auth-mode" data-v="oubli">Mot de passe oublié ?</button>`}
+        ${modeAuth !== "connexion" ? `<button class="lien" data-act="auth-mode" data-v="connexion">J'ai déjà un compte</button>` : `<button class="lien" data-act="auth-mode" data-v="inscription">Créer mon compte</button><button class="lien" data-act="auth-mode" data-v="oubli">Mot de passe oublié ?</button>`}
       </p>
       ${modeAuth === "inscription" ? `<p class="aide">Après votre demande, un responsable du mouvement vérifie votre identité et valide votre compte.</p>` : ""}
+      <p class="sceau-pied"><a href="installer.html">Installation Android</a></p>
     </section>`;
   },
   attente() {
@@ -564,6 +567,39 @@ function membresFiltres() {
 }
 
 /* ---------- Vues de l'application ---------- */
+/* ---------- Images animées ----------
+   L'image fixe s'affiche toujours. Le film (muet, en boucle) ne se charge que si la personne ne l'a pas mis en pause,
+   n'a pas demandé moins d'animations, et si la connexion est bonne. Il reste en mémoire d'un affichage à l'autre. */
+const FILMS = ["vallee", "vallee-large", "lampe", "lampe-large", "assemblee", "assemblee-large", "nations", "marche", "sentinelle"];
+const films = {}; let veilleFilms = null;
+const filmPossible = () => !matchMedia("(prefers-reduced-motion: reduce)").matches && !navigator.connection?.saveData && !/2g|3g/.test(navigator.connection?.effectiveType || "");
+const decor = (nom, large) => `<div class="decor" data-film="${nom}"${large ? ' data-large="1"' : ""}><picture>${large ? `<source media="(min-width: 900px)" srcset="images/${nom}-large.webp">` : ""}<img src="images/${nom}.webp" alt=""></picture></div>`;
+const boutonFilm = () => filmPossible() ? `<button type="button" class="film-pause" data-act="film" aria-label="${prefs.film ? "Mettre les images en pause" : "Animer les images"}">${icone(prefs.film ? "pause" : "lire")}</button>` : "";
+function poserFilms() {
+  veilleFilms?.disconnect(); document.body.classList.toggle("sur-image", !!$("#contenu .heros"));
+  if (!prefs.film || !filmPossible() || !("IntersectionObserver" in window)) return;
+  veilleFilms = new IntersectionObserver((vus) => vus.forEach(({ target: d, isIntersecting }) => {
+    const cle = d.dataset.film + (d.dataset.large && matchMedia("(min-width: 900px)").matches ? "-large" : "");
+    if (!FILMS.includes(cle)) return;
+    if (!isIntersecting) { films[cle]?.pause(); return; }
+    let v = films[cle];
+    if (!v) {
+      v = films[cle] = document.createElement("video"); v.muted = v.loop = v.playsInline = true; v.tabIndex = -1; v.setAttribute("aria-hidden", "true");
+      v.addEventListener("playing", () => v.classList.add("pret")); v.addEventListener("error", () => { v.remove(); delete films[cle]; });
+      v.src = `images/${cle}.mp4`;
+    }
+    if (v.parentNode !== d) d.append(v);
+    v.play().catch(() => {});
+  }), { rootMargin: "80px" });
+  document.querySelectorAll("#contenu [data-film]").forEach((d) => veilleFilms.observe(d));
+}
+/** Image du bandeau d'accueil : la lampe avant une matinale, l'assemblée avant une soirée, la vallée le reste du temps. */
+function momentAccueil(e) {
+  if (!e?.heure) return "vallee";
+  const h = Number(e.heure.slice(0, 2)), avant = (instant(e.date, e.heure) - Date.now()) / 36e5;
+  return h < 10 && avant < 7 ? "lampe" : h >= 17 && avant < 5 ? "assemblee" : "vallee";
+}
+
 /* ---------- Composants communs des pages ---------- */
 const pagePartie = (k, actif, html) => `<div class="espace-partie"${k === actif ? "" : " hidden"} id="partie-${k}">${html}</div>`;
 const tete = (titre, sous = "", actions = "") => `<div class="tete-page"><h1>${titre}</h1>${actions}</div>${sous ? `<p class="sous-page">${sous}</p>` : ""}`;
@@ -618,7 +654,7 @@ const VUES = {
     const taches = [
       ...(peut("agenda") ? evtsJour.map((e) => tache("missions", "agenda", "Pointer les présences", `${esc(e.titre)}${nbPresents(e.id) ? ` · ${pluriel(nbPresents(e.id), "présent")}` : ""}`, `data-act="pointer" data-id="${e.id}"`)) : []),
       enAttente ? tache("commandement", "personne", `Valider ${pluriel(enAttente, "demande")} d'accès`, "Un appel confirme l'identité avant l'ouverture du compte", 'data-act="aller" data-v="reglages" data-onglet="comptes"') : "",
-      incompletes ? tache("commandement", "membres", `Compléter ${pluriel(incompletes, "fiche")}`, "Des informations manquent sur ces membres", 'data-act="aller" data-v="membres" data-completude="incomplete"') : "",
+      incompletes && !peut("admin") ? tache("commandement", "membres", `Compléter ${pluriel(incompletes, "fiche")}`, "Des informations manquent sur ces membres", 'data-act="aller" data-v="membres" data-completude="incomplete"') : "",
       D.bilans.some((b) => b.semaine === lundi()) ? "" : tache("spiritualite", "espace", "Faire mon bilan de la semaine", "Privé : vous seul pouvez le lire", 'data-act="aller" data-v="espace" data-espace="bilan"')
     ].filter(Boolean);
 
@@ -645,29 +681,53 @@ const VUES = {
       voit("prieres") && stat("spiritualite", "prieres", D.prieres.filter((p) => !p.exaucee).length, "sujet de prière", "sujets de prière")
     ].filter(Boolean);
 
-    /* 4. Bandeau : salutation, prochain rendez-vous, anniversaire du mouvement */
-    const meet = prochain ? lienMeetEvt(prochain.lieu) : "";
+    /* 4. Bandeau : l'image et le texte suivent le prochain rendez-vous. */
+    const moment = momentAccueil(prochain), meet = prochain ? lienMeetEvt(prochain.lieu) : "";
     const quand = prochain ? dansTexte(Math.round((parseISO(prochain.date) - aujourdhui()) / 86400000)) : "";
-    const rdv = prochain ? `<p class="heros-etiquette">Prochain rendez-vous · <b>${quand}</b></p>
-        <p class="heros-titre">${esc(prochain.titre)}</p>
-        <p>${[prochain.date !== iso && dateFr(prochain.date), prochain.heure && `à ${heureGmt(prochain)}`, prochain.lieu && (meet ? "Google Meet" : esc(prochain.lieu))].filter(Boolean).join(" · ")}</p>
-        <p class="heros-actions">${meet ? `<a class="btn btn-clair" href="${esc(meet)}" target="_blank" rel="noopener noreferrer">Rejoindre la rencontre</a>` : ""}<button type="button" class="btn ${meet ? "btn-contour-clair" : "btn-clair"}" data-act="aller" data-v="agenda">Voir l'agenda</button><a class="btn btn-contour-clair" href="${lienWaLibre(texteEvt(prochain))}" target="_blank" rel="noopener" aria-label="Partager ce rendez-vous sur WhatsApp">${icone("partager")} Partager</a></p>`
-      : `<p class="heros-etiquette">Prochain rendez-vous</p><p class="heros-titre">Aucun événement prévu</p>
-        ${peut("agenda") ? `<p class="heros-actions"><button type="button" class="btn btn-clair" data-act="ajout-evt">Créer un événement</button></p>` : "<p>Les prochaines rencontres s'afficheront ici.</p>"}`;
-    const fondation = !f ? "" : f.p.dans === 0
-      ? `<div class="heros-anniv fete"><p>Aujourd'hui, le mouvement fête ses</p><p class="grand">${f.annees} ans</p><p>${esc(fondTxt())}</p><p class="heros-actions"><a class="btn btn-wa" href="${lienWaLibre(messageFondation())}" target="_blank" rel="noopener">Partager sur WhatsApp</a></p></div>`
-      : `<div class="heros-anniv"><p>Anniversaire du mouvement</p><p class="grand compte">${f.p.dans === 1 ? "Demain" : `J − ${f.p.dans}`}</p><p>${f.annees} ans le ${jourMois(isoJour(f.p.date).slice(5))} ${f.p.date.getFullYear()}</p><p class="heros-note">${esc(fondTxt())}</p></div>`;
-    const braises = Array.from({ length: 12 }, (_, i) => `<i style="left:${(i * 83) % 100}%;animation-delay:${(i * 0.53).toFixed(2)}s"></i>`).join("");
+    const prog = prochain && D.programmes.find((p) => p.id === prochain.programme_id && p.debut && p.fin);
+    const nomProg = prog ? (estAlpha12(prog.nom) ? "ALPHA 12" : prog.nom) : "", joursProg = prog ? joursDe(prog) : [], rang = prog ? joursProg.indexOf(prochain.date) + 1 : 0;
+    const ouverture = prog && prog.debut > iso && prochain.date === prog.debut, enCours = prochain?.heure && instant(prochain.date, prochain.heure) <= Date.now();
+    const court = prochain ? esc(nomProg ? prochain.titre.replace(/^al(pha|eph)\s*12\s*[·:–-]\s*/i, "") : prochain.titre) : "";
+    const lieu = prochain?.lieu ? (meet ? "Google Meet" : esc(prochain.lieu)) : "", heure = prochain?.heure ? heureGmt(prochain) : "";
+    const partage = prochain ? `<a class="btn btn-contour-clair btn-ico" href="${lienWaLibre(texteEvt(prochain))}" target="_blank" rel="noopener" aria-label="Partager ce rendez-vous sur WhatsApp">${icone("partager")}</a>` : "";
+    const rejoindre = (texte) => meet ? `<a class="btn btn-or" href="${esc(meet)}" target="_blank" rel="noopener noreferrer">${texte}</a>` : "";
+    const agenda = (cls = "btn-contour-clair") => `<button type="button" class="btn ${cls}" data-act="aller" data-v="agenda">Voir l'agenda</button>`;
+    const bonjour = `<h1>Bonjour${salut ? ` ${esc(salut)}` : ""}</h1>`;
+    const grandeHeure = prochain?.heure ? `${Number(prochain.heure.slice(0, 2))} h${prochain.heure.slice(3, 5) === "00" ? "" : ` ${prochain.heure.slice(3, 5)}`}` : "";
+    const quandTexte = [prochain?.date !== iso && prochain && majuscule(dateFr(prochain.date)), rang && !ouverture ? `jour ${rang} sur ${joursProg.length}` : "", heure, lieu].filter(Boolean).join(" · ").replace(/^jour/, "Jour");
+    const points = ouverture && joursProg.length <= 14 ? `<ol class="heros-jours" aria-label="Les ${joursProg.length} jours">${joursProg.map((j, i) => `<li class="${i ? D.evenements.some((e) => e.programme_id === prog.id && e.date === j && e.heure) ? "" : "libre" : "premier"}">${Number(j.slice(8))}</li>`).join("")}</ol>` : "";
+    let haut, bas;
+    if (moment === "lampe") {
+      haut = "";
+      bas = `${bonjour}<p class="heros-heure">${grandeHeure}</p><p class="heros-titre">${enCours ? `${court}, c'est maintenant` : court}</p><p>${nomProg ? `${esc(nomProg)} · ` : ""}${quandTexte}</p><p class="heros-actions">${rejoindre("Rejoindre la prière")}${meet ? "" : agenda("btn-or")}${partage}</p>`;
+    } else if (moment === "assemblee") {
+      const soir = instant(prochain.date, prochain.heure).getHours() >= 17;
+      haut = `${bonjour}<p class="heros-quand">${enCours ? "C'est maintenant" : prochain.date === iso ? (soir ? "Ce soir" : "Aujourd'hui") : majuscule(quand)}</p><p class="heros-heure">${grandeHeure}</p>`;
+      bas = `<p class="heros-titre">${nomProg ? `${esc(nomProg)}<br>` : ""}${court}</p><p>${quandTexte}</p><p class="heros-actions">${rejoindre("Rejoindre la soirée")}${meet ? "" : agenda("btn-or")}${voit("prieres") ? `<button type="button" class="btn btn-contour-clair" data-act="aller" data-v="prieres">Déposer un sujet de prière</button>` : ""}${partage}</p>`;
+    } else {
+      const titre = !prochain ? "Aucun événement prévu" : ouverture ? `${esc(nomProg)} se lève ${quand}` : `${nomProg ? `${esc(nomProg)}<br>` : ""}${court}`;
+      haut = `${bonjour}<p class="heros-titre${titre.length > 34 ? " long" : ""}">${titre}</p>`;
+      bas = prochain ? `<p class="heros-etiquette">${ouverture ? "Ouverture" : `Prochain rendez-vous · <b>${quand}</b>`}</p><p>${quandTexte}</p>${points}<p class="heros-actions">${ouverture ? `<button type="button" class="btn btn-or" data-act="aller" data-v="programmes">Préparer mes ${joursProg.length} jours</button>` : rejoindre("Rejoindre la rencontre")}${ouverture ? "" : agenda(meet ? undefined : "btn-or")}${partage}</p>`
+        : peut("agenda") ? `<p class="heros-actions"><button type="button" class="btn btn-or" data-act="ajout-evt">Créer un événement</button></p>` : "<p>Les prochaines rencontres s'afficheront ici.</p>";
+    }
+    const fondation = !f || f.p.dans > 30 ? "" : `<section class="carte fete-mouvement"><span class="grand-nombre">${f.annees}<small>ans</small></span><div><h2>Anniversaire du mouvement</h2><p>${majuscule(dateFr(isoJour(f.p.date)))} · <b>${f.p.dans === 0 ? "c'est aujourd'hui !" : dansTexte(f.p.dans)}</b></p><p class="aide">${esc(fondTxt())}</p></div>${boutonWa(lienWaLibre(messageFondation()), "Partager l'anniversaire du mouvement sur WhatsApp")}</section>`;
+    const vitamine = D.ressources.filter((r) => /vitamine spirituelle/i.test(r.titre || "")).sort((a, b) => String(b.cree || b.date || "").localeCompare(String(a.cree || a.date || "")))[0];
+    const carteVitamine = vitamine ? `<button type="button" class="vitamine" data-act="lire" data-id="${vitamine.id}"><img src="images/vitamine.webp" alt="" width="62" height="70"><span><b>${esc(vitamine.titre)}</b>${vitamine.description ? `<small>${esc(vitamine.description)}</small>` : ""}</span>${icone("suite", "ico chevron")}</button>` : "";
+    const nbMembres = actifs().length, complets = nbMembres - incompletes;
+    const marche = peut("admin") && incompletes ? `<section class="carte-image marche">${decor("marche")}<p class="marche-titre"><b>${nbMembres}</b><span>${nbMembres > 1 ? "membres" : "membre"}<br>en marche</span></p>
+      <div class="carte-image-bas"><h2>${pluriel(incompletes, "fiche")} à compléter</h2><p>Date, année et lieu de naissance. ${complets ? `${pluriel(complets, "fiche complète", "fiches complètes")}.` : "Aucune n'est complète."}</p>
+      ${nbMembres <= 60 ? `<div class="segments" aria-hidden="true">${Array.from({ length: nbMembres }, (_, i) => `<i${i < complets ? ' class="ok"' : ""}></i>`).join("")}</div>` : `<div class="barre" aria-hidden="true"><i style="width:${complets / nbMembres * 100}%"></i></div>`}
+      <button type="button" class="btn btn-or" data-act="aller" data-v="membres" data-completude="incomplete">Compléter ${pluriel(incompletes, "fiche")}</button></div></section>` : "";
 
     const annivCourt = ({ m, p }) => `<li class="ligne"><span class="date-bloc"><b>${p.date.getDate()}</b><small>${MOIS_COURT[p.date.getMonth()]}</small></span>
       <div class="ligne-corps"><p class="ligne-titre">${esc(nomComplet(m))}</p><p class="ligne-sous">${dansTexte(p.dans)}${m.annee ? ` · ${p.date.getFullYear() - Number(m.annee)} ans` : ""}</p></div></li>`;
     const tete = (titre, v, lien) => `<div class="section-tete"><h2>${titre}</h2><button type="button" class="lien" data-act="aller" data-v="${v}">${lien}</button></div>`;
 
     return `<div class="accueil">
-      <section class="heros"><div class="braises" aria-hidden="true">${braises}</div>
-        <div class="heros-corps"><div class="heros-tete"><img src="logo-sde.png" alt="" width="380" height="400"><div><p class="heros-date">${dateFr(iso)}</p><h1>Bonjour${salut ? ` ${esc(salut)}` : ""}</h1></div></div>${rdv}</div>${fondation}</section>
+      <section class="heros moment-${moment}" aria-label="Prochain rendez-vous">${decor(moment, true)}<div class="heros-voile"></div><div class="heros-haut">${haut}</div><div class="heros-bas">${bas}</div>${boutonFilm()}</section>
+      ${carteVitamine}${fondation}
       ${auj.length ? `<section class="carte fete-jour"><h2>${icone("anniversaires")} Anniversaire${auj.length > 1 ? "s" : ""} aujourd'hui</h2><ul class="liste">${auj.map(ligneAnniv).join("")}</ul></section>` : ""}
-      ${blocParcours()}
+      ${blocParcours(!!points)}
       <div class="accueil-duo">
         <div class="accueil-pile">
           ${taches.length ? `<section class="carte"><h2>À faire</h2><ul class="taches">${taches.join("")}</ul></section>` : ""}
@@ -675,6 +735,7 @@ const VUES = {
         </div>
         <section class="carte verset"><h2 class="verset-titre">Verset du jour</h2><blockquote>« ${esc(verset)} »</blockquote><p class="verset-ref"><cite>${esc(ref)}</cite> <small>Louis Segond 1910</small></p><button type="button" class="btn btn-sm btn-ghost" data-act="partager-verset">${icone("partager")} Partager</button></section>
       </div>
+      ${marche}
       <section aria-labelledby="titre-reperes"><h2 id="titre-reperes" class="sr-only">Le mouvement en chiffres</h2><div class="reperes">${reperes.join("")}</div></section>
       ${D.annonces.filter((x) => x.epingle).map((x) => `<section class="carte annonce-epinglee"><h2>${icone("epingle")} ${esc(x.titre)}</h2><div class="message-apercu">${esc(x.texte)}</div></section>`).join("")}
       <div class="accueil-duo egal">
@@ -862,7 +923,9 @@ const VUES = {
     const der = pointes.slice(0, 8).reverse(), entrees = compte((m) => m.adhesion ? m.adhesion.slice(0, 4) : "").filter(([k]) => k !== "Non renseigné").sort((x, y) => x[0].localeCompare(y[0]));
     const g = (titre, html) => `<section class="carte"><h2>${titre}</h2>${html}</section>`;
     const liste = [["structure", "Pôles et implantations"], ["stats", "Statistiques"]], ong = choisirOnglet("organisation", liste);
+    const pays = structuresDe("implantation").map((x) => esc(x.nom));
     return `${tete("Organisation")}
+      <section class="carte-image nations">${decor("nations")}<div class="carte-image-bas"><h2>D'Abidjan aux nations</h2>${pays.length ? `<ul>${pays.map((x) => `<li>${x}</li>`).join("")}</ul>` : ""}</div>${boutonFilm()}</section>
       <div class="reperes-page"><div class="repere-page"><b>${a.length}</b><span>${a.length > 1 ? "membres actifs" : "membre actif"}</span></div><div class="repere-page"><b>${structuresDe("implantation").length}</b><span>implantations</span></div><div class="repere-page"><b>${moyenne || "–"}</b><span>présents en moyenne</span></div>${peut("membres") ? `<div class="repere-page"><b>${complet} %</b><span>fiches complètes</span></div>` : ""}</div>
       ${ongletsPage("organisation", ong, liste, "Parties de l'organisation")}
       ${ong === "structure" ? `${bloc("pole", "Les pôles")}${bloc("implantation", "Les implantations")}` : `<div class="grille-2">
@@ -1013,7 +1076,7 @@ function evtFini(e) {
 const plusJours = (iso, n) => { const d = parseISO(iso); d.setDate(d.getDate() + n); return isoJour(d); };
 const joursDe = (p) => { const l = []; for (let j = p.debut; j <= p.fin && l.length < 32; j = plusJours(j, 1)) l.push(j); return l; };
 const parcoursEnCours = () => { const iso = isoJour(aujourdhui()); return D.programmes.filter((p) => p.actif !== false && p.debut && p.fin && p.fin > p.debut && p.fin <= plusJours(p.debut, 30) && iso >= plusJours(p.debut, -7) && iso <= plusJours(p.fin, 2)).sort((a, b) => a.debut.localeCompare(b.debut))[0]; };
-function blocParcours() {
+function blocParcours(sansJours) {
   const p = parcoursEnCours(); if (!p) return "";
   const iso = isoJour(aujourdhui()), jours = joursDe(p), alpha = /\b(?:alpha|aleph)\s*12\b/i.test(p.nom), nom = alpha ? "ALPHA 12" : p.nom;
   const faits = new Set(D.parcours.filter((x) => x.programme_id === p.id && x.compte === session.user.id).map((x) => x.jour));
@@ -1026,9 +1089,9 @@ function blocParcours() {
   return `<section class="carte parcours fam-missions" aria-labelledby="titre-parcours">
     <div class="parcours-tete">${alpha ? `<img src="alpha-12-logo-2027.png" width="64" height="64" alt="">` : ""}<div><h2 id="titre-parcours">${esc(nom)}${dedans ? ` · Jour ${rang} sur ${jours.length}` : ""}</h2>
       <p>${avant ? `Commence ${dansTexte(reste)}, ${dateFr(p.debut)}.` : dedans ? `${faits.size} ${faits.size > 1 ? "jours vécus" : "jour vécu"} sur ${jours.length}` : `Terminé. Vous avez vécu ${pluriel(faits.size, "jour")} sur ${jours.length}.`}</p></div></div>
-    <ol class="parcours-jours" aria-label="Les ${jours.length} jours">${jours.map((j, i) => { const fait = faits.has(j), futur = j > iso, d = parseISO(j), lib = `Jour ${i + 1}, ${d.getDate()} ${MOIS[d.getMonth()]}`;
+    ${sansJours ? "" : `<ol class="parcours-jours" aria-label="Les ${jours.length} jours">${jours.map((j, i) => { const fait = faits.has(j), futur = j > iso, d = parseISO(j), lib = `Jour ${i + 1}, ${d.getDate()} ${MOIS[d.getMonth()]}`;
       const dans = `${fait ? icone("coche") : `<b>${i + 1}</b>`}<small>${pad(d.getDate())}/${pad(d.getMonth() + 1)}</small>`;
-      return `<li>${futur ? `<span class="jour futur" aria-label="${lib}, à venir">${dans}</span>` : `<button type="button" class="jour${fait ? " fait" : ""}${j === iso ? " auj" : ""}" data-act="parcours-jour" data-id="${p.id}" data-v="${j}" aria-pressed="${fait}" aria-label="${lib} : j'ai participé">${dans}</button>`}</li>`; }).join("")}</ol>
+      return `<li>${futur ? `<span class="jour futur" aria-label="${lib}, à venir">${dans}</span>` : `<button type="button" class="jour${fait ? " fait" : ""}${j === iso ? " auj" : ""}" data-act="parcours-jour" data-id="${p.id}" data-v="${j}" aria-pressed="${fait}" aria-label="${lib} : j'ai participé">${dans}</button>`}</li>`; }).join("")}</ol>`}
     ${seances.length && (avant || dedans) ? `<ul class="parcours-seances">${seances.map((e) => `<li${evtFini(e) ? ' class="passee"' : ""}><span>${titreCourt(e)}${avant ? ` (${dateCourte(e.date)})` : ""}</span><span>${e.heure ? heureGmt(e) : "toute la journée"}${evtFini(e) ? " · terminée" : ""}</span></li>`).join("")}</ul>` : ""}
     ${dedans ? `<p class="actions-media"><button type="button" class="btn${faits.has(iso) ? " btn-ghost" : ""}" data-act="parcours-jour" data-id="${p.id}" data-v="${iso}" aria-pressed="${faits.has(iso)}">${faits.has(iso) ? `${icone("coche")} Participation enregistrée` : "J'ai participé aujourd'hui"}</button>${direct ? `<a class="btn btn-ghost" href="${esc(lienMeetEvt(direct.lieu))}" target="_blank" rel="noopener noreferrer">Rejoindre : ${titreCourt(direct)}</a>` : ""}</p>` : ""}
     ${alpha && !(iso > p.fin) ? `<p class="aide">Jeûne du lever du jour à 15 h, heure locale. En cas de traitement, de problème de santé, de grossesse ou d'allaitement, demandez d'abord l'avis de votre médecin.</p>` : ""}
@@ -1142,10 +1205,12 @@ function vueEspace() {
   const ong = onglets.some(([k]) => k === filtres.espace.onglet) ? filtres.espace.onglet : "bilan";
   const partie = (k, html) => `<div class="espace-partie" id="esp-${k}"${k === ong ? "" : " hidden"}>${html}</div>`;
   const qui = m ? nomComplet(m) : profil.nom || "Mon compte", faite = !!cette.semaine;
-  const formBilan = `<details class="carte repli" id="bilan-semaine"${faite ? "" : " open"}><summary><h2>Mon bilan de la semaine</h2><span class="etiquette ${faite ? "mission" : "or"}">${faite ? "Fait" : "À faire"}</span></summary><form id="form-bilan"><p class="aide">Semaine du ${dateCourte(lundi())}. De 1 (très difficile) à 5 (très bien), dans les domaines de votre choix.</p>
-        <div class="echelles">${DOMAINES.map(([k, l]) => `<fieldset class="echelle"><legend>${l}</legend>${[1, 2, 3, 4, 5].map((n) => `<label title="${NIVEAUX[n]}"><input type="radio" name="${k}" value="${n}" ${cette[k] === n ? "checked" : ""} aria-label="${NIVEAUX[n]}"><span>${n}</span></label>`).join("")}</fieldset>`).join("")}</div>
-        <label for="bl-note">Note personnelle (facultatif)</label><textarea id="bl-note" name="note" maxlength="1000">${esc(cette.note || "")}</textarea>
-        <p class="actions-media"><button class="btn" type="submit">${faite ? "Mettre à jour mon bilan" : "Enregistrer mon bilan"}</button>${D.bilans.length ? `<button type="button" class="btn btn-ghost" data-act="effacer-bilans">Effacer tous mes bilans</button>` : ""}</p>
+  const etape = Math.min(filtres.espace.etape ?? 0, DOMAINES.length - 1);
+  const formBilan = `<details class="sentinelle" id="bilan-semaine"${faite ? "" : " open"}><summary>${faite ? "" : decor("sentinelle")}<h2>${faite ? "Mon bilan de la semaine" : "Sentinelle, où en êtes-vous ?"}</h2><span class="etiquette ${faite ? "mission" : "or"}">${faite ? "Fait" : "À faire"}</span></summary><form id="form-bilan"><p>Mon bilan de la semaine du ${dateCourte(lundi())}, de 1, très difficile, à 5, très bien.</p>
+        <div class="echelles">${DOMAINES.map(([k, l], i) => `<fieldset class="echelle"${i === etape ? "" : " hidden"}><legend>${l}</legend>${[1, 2, 3, 4, 5].map((n) => `<label title="${NIVEAUX[n]}"><input type="radio" name="${k}" value="${n}" ${cette[k] === n ? "checked" : ""} aria-label="${NIVEAUX[n]}"><span>${n}</span></label>`).join("")}<p class="echelle-mot" aria-live="polite">${cette[k] ? NIVEAUX[cette[k]] : "Choisissez un niveau"}</p></fieldset>`).join("")}</div>
+        <div class="etapes-bilan" role="group" aria-label="Domaines">${DOMAINES.map(([k, l], i) => `<button type="button" data-act="etape-bilan" data-v="${i}"${i === etape ? ' aria-current="step"' : ""}${cette[k] ? ' class="note"' : ""}><i aria-hidden="true"></i><span>${l}</span></button>`).join("")}</div>
+        <details class="note-bilan"${cette.note ? " open" : ""}><summary>Ajouter une note personnelle</summary><label for="bl-note" class="sr-only">Note personnelle (facultatif)</label><textarea id="bl-note" name="note" maxlength="1000">${esc(cette.note || "")}</textarea></details>
+        <p class="actions-media"><button class="btn btn-or" type="submit">${faite ? "Mettre à jour mon bilan" : "Enregistrer mon bilan"}</button>${D.bilans.length ? `<button type="button" class="btn btn-contour-clair" data-act="effacer-bilans">Effacer tous mes bilans</button>` : ""}</p>
         <p class="prive">${icone("cadenas")}<span>Vous seul voyez ces bilans dans l'application. Ni le Leader, ni les administrateurs, ni les responsables n'y ont accès. C'est un repère personnel, pas un avis médical.</span></p></form></details>`;
   const signaux = `<section class="carte"><h2>Mes signaux</h2><ul class="signaux">${aspirant ? "" : signal(m ? signalCotisation(miennes,m)[0] : "gris", "Cotisation", m ? signalCotisation(miennes,m)[1] : "Fiche non reliée")}${signal(sigP[0], "Présence", sigP[1])}${etats.join("")}</ul>${dernier && dernier.mental && dernier.mental <= 2 ? `<div class="message-apercu">Votre dernier bilan montre une période difficile. Vous n'êtes pas seul : parlez-en à une personne de confiance ou à un professionnel de santé. En cas de danger immédiat, appelez les secours de votre pays.</div>` : ""}</section>`;
   const evolution = `<section class="carte"><h2>Mon évolution</h2><div class="courbes">${DOMAINES.map(([k, l]) => graphCourbe(k, l)).join("")}</div>
@@ -1168,6 +1233,24 @@ function vueEspace() {
     <section class="carte"><h2>Mon parcours de formation</h2>${parcours.length ? `<ul class="barres">${parcours.map((i) => `<li><span class="b-lib">${esc(D.programmes.find((p) => p.id === i.programme_id)?.nom || "Programme")} · ${esc(i.statut)}</span><span class="b-val">${i.progression || 0} %</span><span class="b-fond"><i style="width:${i.progression || 0}%"></i></span></li>`).join("")}</ul>` : etatVide("programmes", "Aucune inscription à un programme.", voit("programmes") ? `<button class="btn btn-ghost" data-act="aller" data-v="programmes">Voir les programmes</button>` : "")}</section></div>`)}
     ${m ? partie("assistance", aidesPersonnelles(m)) : ""}`;
 }
+/** Un domaine à la fois, sans réafficher la page : la saisie en cours est gardée. */
+function montrerEtape(i, focus) {
+  filtres.espace.etape = i;
+  document.querySelectorAll("#form-bilan .echelle").forEach((f, k) => { f.hidden = k !== i; });
+  document.querySelectorAll("#form-bilan .etapes-bilan button").forEach((b, k) => { if (k === i) b.setAttribute("aria-current", "step"); else b.removeAttribute("aria-current"); });
+  if (focus) document.querySelectorAll("#form-bilan .echelle")[i]?.querySelector("input")?.focus({ preventScroll: true });
+}
+document.addEventListener("change", (ev) => {
+  const f = ev.target.closest("#form-bilan .echelle"); if (!f || ev.target.type !== "radio") return;
+  f.querySelector(".echelle-mot").textContent = NIVEAUX[ev.target.value];
+  document.querySelectorAll("#form-bilan .etapes-bilan button")[[...f.parentNode.children].indexOf(f)].classList.add("note");
+});
+/* Au doigt ou à la souris, on passe seul au domaine suivant ; au clavier, la personne avance elle-même. */
+document.addEventListener("click", (ev) => {
+  const l = ev.detail && ev.target.closest("#form-bilan .echelle label"); if (!l) return;
+  const f = l.closest(".echelle"), k = [...f.parentNode.children].indexOf(f), form = l.closest("form");
+  setTimeout(() => { const n = DOMAINES.findIndex(([d], i) => i > k && !form.elements[d].value); if (form.isConnected && !f.hidden && n > 0) montrerEtape(n); }, 450);
+});
 async function enregistrerBilan(form) {
   const obj = { compte: session.user.id, semaine: lundi(), note: form.elements.note.value.trim() || null, maj: new Date().toISOString() };
   for (const [k] of DOMAINES) obj[k] = Number(form.elements[k].value) || null;
@@ -2121,6 +2204,8 @@ document.addEventListener("click", async (ev) => {
     "wa-res": () => { const r = D.ressources.find((x) => x.id === id); if (r) window.open(lienWaLibre(texteRes(r)), "_blank", "noopener"); },
     "wa-prog": () => { const p = D.programmes.find((x) => x.id === id); if (p) window.open(lienWaLibre([`🎓 ${p.nom}`, p.description, p.debut && `Début : ${dateFr(p.debut)}`, `— ${C().nom}`].filter(Boolean).join("\n")), "_blank", "noopener"); },
     lire: () => lire(id),
+    film: () => { prefs.film = !prefs.film; sauverPrefs(); if (!prefs.film) Object.values(films).forEach((v) => { v.pause(); v.remove(); }); document.querySelectorAll(".film-pause").forEach((b) => { b.outerHTML = boutonFilm(); }); poserFilms(); $(".film-pause")?.focus(); },
+    "etape-bilan": () => montrerEtape(Number(el.dataset.v)),
     "voir-passes": () => { filtres.agenda.passes = true; rendre(); }, "voir-avenir": () => { filtres.agenda.tout = true; rendre(); },
     "onglet-page": () => { const { p, v } = el.dataset; filtres[p].onglet = v; rendre(); $(`[data-act="onglet-page"][data-v="${v}"]`)?.focus(); },
     "mois-agenda": () => { filtres.agenda.mois = decalerMois(filtres.agenda.mois, Number(el.dataset.v)); rendre(); $(`[data-act="mois-agenda"][data-v="${el.dataset.v}"]`)?.focus(); },
