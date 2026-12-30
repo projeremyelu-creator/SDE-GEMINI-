@@ -68,7 +68,7 @@ with contextlib.ExitStack() as stack:
             checks.append((name,bool(success))); print(("PASS " if success else "FAIL ")+name)
         html = (ROOT / "index.html").read_text(encoding="utf-8")
         worker = (ROOT / "sw.js").read_text(encoding="utf-8")
-        for asset in ["styles.css?v=13.1", "app.js?v=13.1"]:
+        for asset in ["styles.css?v=13.2", "app.js?v=13.2"]:
             check(f"Ressource versionnée et précachée {asset}", asset in html and asset in worker)
         for w in [320,390,768,1440]:
             ctx,page=new_page(w)
@@ -86,7 +86,8 @@ with contextlib.ExitStack() as stack:
             page.get_by_text("membres actifs",exact=True).wait_for()
             page.screenshot(path=str(CAPTURES / f"accueil-{w}.png"),full_page=True)
             if not BASELINE:
-                check(f"Accueil : salutation et prochain rendez-vous {w}",page.get_by_role("heading",name="Bonjour Camille",level=1).count()==1 and "Séance à venir" in page.locator(".heros").inner_text())
+                check(f"Accueil : salutation et prochain rendez-vous {w}",page.get_by_role("heading",name="Bonjour Admin",level=1).count()==1 and "Séance à venir" in page.locator(".heros").inner_text())
+                check(f"Accueil : prénom du compte, sans nom de famille {w}",page.evaluate("()=>{const m={prenoms:'Romaric Octave',nom:'GLAZAÏ'};return [prenomUsuel(\"Jérémy L'élu\",m),prenomUsuel('GLAZAI Amy',m),prenomUsuel('GLAZAÏ',m),prenomUsuel('',null),prenomUsuel('a@b.ci',m)].join('|')}")=="Jérémy|Amy|Romaric||Romaric")
                 check(f"Accueil : zones tactiles d'au moins 44 px {w}",page.evaluate("[...document.querySelectorAll('.accueil button,.accueil a')].every(e=>e.getBoundingClientRect().height>=43.5)"))
                 page.get_by_role("button",name="Compléter 1 fiche").click()
                 check(f"Accueil : les fiches à compléter ouvrent la liste filtrée {w}",page.locator("#f-completude").input_value()=="incomplete")
