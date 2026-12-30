@@ -379,6 +379,13 @@ const GROUPES = [
   ["Missions", ["agenda", "programmes", "carte"], "missions"],
   ["Mon compte", ["espace", "reglages"]]
 ];
+/** Le prénom que la personne a choisi pour son compte (« Jérémy »), sans son nom de famille ; à défaut, celui de sa fiche. */
+function prenomUsuel(nomCompte, m) {
+  const net = (s) => String(s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+  const famille = net(m && m.nom).split(/\s+/);
+  const mot = String(nomCompte || "").trim().split(/\s+/).find((x) => x && !x.includes("@") && !famille.includes(net(x)));
+  return mot || (m ? prenom(m) : "");
+}
 const familleDe = (v) => v === "accueil" ? "commandement" : (GROUPES.find(([, vues]) => vues.includes(v)) || [])[2] || "";
 /** Barre du bas sur téléphone : quatre rubriques fréquentes + « Plus ». */
 const barreBas = () => peut("finances") ? ["accueil", "membres", "agenda", "finances"] : role() === "aspirant" ? ["accueil", "espace", "agenda", "programmes"] : ["accueil", "espace", "membres", "agenda"];
@@ -555,7 +562,7 @@ const VUES = {
     const [prochain, ...suite] = avenir;
     const evtsJour = D.evenements.filter((e) => e.date === iso && (!e.heure || instant(e.date, e.heure) - Date.now() < 900000)).sort(triEvt);
     const [ref, verset] = versetDuJour();
-    const moi = membre(profil.membre_id), salut = moi ? prenom(moi) : (profil.nom || "").split(" ")[0];
+    const moi = membre(profil.membre_id), salut = prenomUsuel(profil.nom, moi);
 
     /* 1. Ce qui attend une décision ou un geste de la personne connectée. */
     const enAttente = peut("admin") ? D.profils.filter((p) => p.role === "attente").length : 0;
