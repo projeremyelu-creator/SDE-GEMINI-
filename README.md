@@ -11,7 +11,7 @@ En ligne : https://gestion.mouvement-sde.org (ancienne adresse : https://projere
 
 | Rubrique | Fonctions |
 |---|---|
-| **Accueil** | Salutation et prochain rendez-vous, compte à rebours de l'anniversaire du mouvement, bloc « À faire » selon le rôle (présences, demandes d'accès, fiches incomplètes, bilan), actions rapides, verset du jour (Louis Segond 1910), chiffres, annonces épinglées, anniversaires |
+| **Accueil** | Salutation et prochain rendez-vous, compte à rebours de l'anniversaire du mouvement, **parcours ALPHA 12** (jours, séances, « J'ai participé »), bloc « À faire » selon le rôle (présences, demandes d'accès, fiches incomplètes, bilan), actions rapides, verset du jour (Louis Segond 1910), chiffres, annonces épinglées, anniversaires |
 | **Membres** | Fiches complètes (anniversaire, année et lieu de naissance, téléphone, statut, fonction, implantation, pôle, matricule…), photo, recherche, filtres, archivage, appel et WhatsApp, export CSV |
 | **Anniversaires** | Anniversaire du mouvement, 30 prochains jours, calendrier de l'année, vœux WhatsApp, **affiche d'anniversaire** générée automatiquement, lien **« Complète ta fiche »** pour les fiches incomplètes |
 | **Agenda** | Événements, **pointage des présences** (membres et visiteurs), assiduité, membres à recontacter, export vers l'agenda du téléphone |
@@ -44,12 +44,16 @@ Les adresses des propriétaires du mouvement deviennent administrateur automatiq
 
 Le mode hors connexion garde les fichiers publics de l’interface. Les données des membres, les contributions, les prières et les profils nécessitent une connexion pour être chargés. Pendant une coupure, les données déjà affichées et la saisie en cours restent à l’écran, sans être enregistrées sur l’appareil.
 
-Tests des droits : `psql -f tests/droits_base.sql`, puis la migration `20261228210000`, puis `tests/droits.sql`, sur une base PostgreSQL locale vide.
+Tests des droits : `psql -f tests/droits_base.sql`, puis la migration `20261228210000`, puis `tests/droits.sql`, sur une base PostgreSQL locale vide. Pour la V13 : même base, migration `20261230130000`, puis `tests/droits_v13.sql` (colonne `membres.anniv` à ajouter d'abord).
 
 ## Les rappels
 
 1. **Agenda du téléphone (recommandé)** : « Ajouter les rappels à mon agenda » crée un fichier `.ics`. Ouvert sur le téléphone, il ajoute chaque anniversaire en **événement annuel avec alerte à 8 h**, ainsi que l'anniversaire du mouvement (rappel une semaine avant et le jour même). Après l'ajout de nouveaux membres, refaire l'export.
-2. **Notifications de l'application** : à chaque ouverture, un rappel des anniversaires et des événements du jour.
+2. **Notifications** (Réglages › Rappels) : résumé du matin à 7 h GMT et rappel 30 minutes avant chaque rencontre, même application fermée. Chaque personne les active sur chaque appareil. Sur Android, il faut l'application installée depuis Chrome (l'APK 1.0.0 ne les reçoit pas) ; sur iPhone, l'ajouter à l'écran d'accueil depuis Safari.
+
+### Côté serveur
+
+La tâche planifiée `sde-rappels` (pg_cron, toutes les 5 minutes) appelle la fonction Edge `rappels` seulement s'il y a un envoi. Les clés sont créées par la fonction au premier usage et restent dans `prive.push_config`. La fonction se déploie sans vérification JWT de la passerelle : elle contrôle elle-même le jeton de la planification ou la session du compte. Toutes les heures de l'agenda sont en GMT.
 
 ## Installer
 

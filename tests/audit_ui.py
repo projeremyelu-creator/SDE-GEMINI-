@@ -26,12 +26,12 @@ data.bilans_personnels=[{compte:'test-local',semaine:'2026-12-07',spirituel:3,me
 const empty=()=>({data:[],error:null}); const query=(table)=>{let filter=null, change=null, mode=null; const q={
  select(){return q},order(){return q},eq(k,v){filter=[k,v];return q},
  upsert(obj){change=obj;data[table]=(data[table]||[]).filter(x=>x.semaine!==obj.semaine).concat(obj);window.mockCalls.push({action:'upsert',table,change:obj});return Promise.resolve({data:obj,error:null})},
- delete(){return q},
- insert(obj){change=obj;mode='insert';return q},
+ delete(){mode='delete';return q},
+ insert(obj){change=obj;mode='insert';if(table==='parcours_jours'){(data[table]||=[]).push({...obj,compte:user.id});window.mockCalls.push({action:mode,table,change:obj});}return q},
  update(obj){change=obj;mode='update';return q},
- maybeSingle(){return Promise.resolve({data:profile,error:null})},
+ maybeSingle(){return Promise.resolve({data:table==='push_abonnements'?(data[table]||[])[0]||null:profile,error:null})},
  single(){if(window.echecRessource && table==='ressources')return Promise.resolve({data:null,error:{message:'Échec simulé'}});let row;if(mode==='insert'){row={id:'r'+(data[table].length+1),...change};data[table].push(row);}else if(mode==='update'){row=table==='profils'?profile:data[table].find(x=>x.id===filter[1]);Object.assign(row,change);} window.mockCalls.push({action:mode,table,change}); return Promise.resolve({data:row,error:null})},
- then(ok){if(window.tableEnPanne===table)return Promise.resolve({data:null,error:{message:'erreur serveur'}}).then(ok);return Promise.resolve({data:data[table]||[],error:null}).then(ok)}};return q};
+ then(ok){if(mode==='delete'&&table==='parcours_jours')data[table].length=0;if(window.tableEnPanne===table)return Promise.resolve({data:null,error:{message:'erreur serveur'}}).then(ok);return Promise.resolve({data:data[table]||[],error:null}).then(ok)}};return q};
 const storage=(bucket)=>({createSignedUrls:async()=>empty(),upload:async(path,file,opts)=>{window.mockCalls.push({action:"upload",bucket,path,mime:opts.contentType,size:file.size});return {data:{path},error:null}},createSignedUrl:async(path,seconds,opts)=>({data:{signedUrl:location.origin+"/logo-sde.png?fake="+encodeURIComponent(path)},error:null}),remove:async(paths)=>{window.mockCalls.push({action:"remove",bucket,paths});return {data:[],error:null}}});
 window.supabase={createClient:()=>({from:query,rpc:async(name,args)=>{
   window.mockCalls.push({action:'rpc',name,args});
@@ -40,9 +40,15 @@ window.supabase={createClient:()=>({from:query,rpc:async(name,args)=>{
   if(name==='lire_journal_operations') return {data:[{id:1,action:'UPDATE',auteur_nom:'Leader Démo',fait_le:'2026-12-01T10:00:00Z',avant:data.operations[0],apres:{...data.operations[0],montant:900}}],error:null};
   if(name==='lire_repertoire_sde') return {data:data.membres.map(m=>m.id===profile.membre_id?m:{id:m.id,nom:m.nom,prenoms:m.prenoms,anniv:m.anniv,actif:m.actif}),error:null};
   if(name==='lire_prieres_sde') return empty();
+  if(name==='push_abonner'){data.push_abonnements=[{endpoint:args.p_endpoint,matin:args.p_matin,rencontres:args.p_rencontres}];}
   return empty();
-},storage:{from:storage},auth:{onAuthStateChange(fn){setTimeout(()=>fn('INITIAL_SESSION',location.search.includes('connecte')?{user}:null),0)},getSession:async()=>({data:{session:{user}}})}})};
+},functions:{invoke:async(nom,o)=>{window.mockCalls.push({action:'fonction',nom,body:o.body});return {data:o.body.action==='cle'?{cle:'BA'}:{total:1,ok:1},error:null}}},storage:{from:storage},auth:{onAuthStateChange(fn){setTimeout(()=>fn('INITIAL_SESSION',location.search.includes('connecte')?{user}:null),0)},getSession:async()=>({data:{session:{user}}})}})};
 """
+MOCK_ALPHA = r"""
+data.programmes=[{id:'p1',nom:'Alpha 12',debut:'2027-01-04',fin:'2027-01-15',actif:true}];
+data.evenements=[['a','ALPHA 12 · Matinale','2027-01-06','04:30:00','05:30:00'],['b','ALPHA 12 · Soirée','2027-01-06','20:00:00','21:30:00'],['c','ALPHA 12 · Matinale','2027-01-07','04:30:00','05:30:00']].map(([id,titre,date,heure,fin])=>({id,titre,date,heure,fin,programme_id:'p1',type:'Prière et intercession',lieu:'https://meet.google.com/abc-defg-hij'}));
+"""
+
 class Handler(http.server.SimpleHTTPRequestHandler):
     def __init__(self,*a,**kw): super().__init__(*a,directory=str(ROOT),**kw)
     def log_message(self,*a): pass
@@ -62,7 +68,7 @@ with contextlib.ExitStack() as stack:
             checks.append((name,bool(success))); print(("PASS " if success else "FAIL ")+name)
         html = (ROOT / "index.html").read_text(encoding="utf-8")
         worker = (ROOT / "sw.js").read_text(encoding="utf-8")
-        for asset in ["styles.css?v=12.2", "app.js?v=12.2"]:
+        for asset in ["styles.css?v=13.0", "app.js?v=13.0"]:
             check(f"Ressource versionnée et précachée {asset}", asset in html and asset in worker)
         for w in [320,390,768,1440]:
             ctx,page=new_page(w)
@@ -84,7 +90,7 @@ with contextlib.ExitStack() as stack:
                 check(f"Accueil : zones tactiles d'au moins 44 px {w}",page.evaluate("[...document.querySelectorAll('.accueil button,.accueil a')].every(e=>e.getBoundingClientRect().height>=43.5)"))
                 page.get_by_role("button",name="Compléter 1 fiche").click()
                 check(f"Accueil : les fiches à compléter ouvrent la liste filtrée {w}",page.locator("#f-completude").input_value()=="incomplete")
-                page.evaluate("filtres.membres.completude='';aller('accueil')")
+                page.evaluate("filtres.membres.completude='';filtres.membres.ouvert=false;aller('accueil')")
             for section in ["accueil","espace","membres","anniversaires","agenda","prieres","finances","bibliotheque","programmes","annonces","organisation","carte","reglages"]:
                 if BASELINE: page.evaluate("(v)=>location.hash=v",section)
                 elif w < 900:
@@ -111,9 +117,14 @@ with contextlib.ExitStack() as stack:
                 page.keyboard.press("Enter")
                 page.get_by_role("dialog",name="Camille DEMO").wait_for()
                 page.get_by_role("button",name="Fermer",exact=True).click()
+                check(f"Membres : filtres repliés, premier nom visible {w}",page.locator("#f-corps").is_hidden() and page.locator(".nom-fiche").first.bounding_box()["y"]<(500 if w<350 else 420 if w<400 else 360))
+                page.locator("#f-filtres").click()
                 page.locator("#f-completude").select_option("incomplete")
+                check(f"Membres : compteur de filtres et focus gardé {w}",page.locator("#f-filtres .compteur").inner_text().startswith("1") and page.evaluate("document.activeElement.id")=="f-completude")
                 page.screenshot(path=str(CAPTURES / f"membres-{w}.png"),full_page=True)
                 check(f"Filtre fiches incomplètes {w}",page.locator("#contenu").get_by_role("button",name="Voir la fiche de Alex EXEMPLE",exact=True).count()==1 and page.locator("#contenu").get_by_role("button",name="Voir la fiche de Camille DEMO",exact=True).count()==0)
+                page.locator(".menu-actions summary").click()
+                check(f"Menu Exporter entièrement à l'écran {w}",page.evaluate("()=>{const r=document.querySelector('.menu-liste').getBoundingClientRect();return r.left>=0&&r.right<=innerWidth}"))
                 with page.expect_download() as d: page.get_by_role("button",name="Exporter la sélection").click()
                 txt=pathlib.Path(d.value.path()).read_text(encoding="utf-8-sig")
                 check(f"Export sélection {w}","EXEMPLE" in txt and "DEMO" not in txt and "Lieu de naissance" in txt)
@@ -137,6 +148,7 @@ with contextlib.ExitStack() as stack:
             page.get_by_role("button",name="Historique",exact=True).first.click()
             check("Historique individuel des cotisations",page.get_by_role("dialog",name="Historique des cotisations").count()==1)
             page.get_by_role("button",name="Fermer",exact=True).click()
+            page.locator(".menu-actions summary").click()
             with page.expect_download() as csv:
                 page.get_by_role("button",name="Exporter "+str(__import__("datetime").date.today().year)+" (CSV)").click()
             lignes=pathlib.Path(csv.value.path()).read_text(encoding="utf-8-sig")
@@ -148,8 +160,10 @@ with contextlib.ExitStack() as stack:
             check("Contribution du membre visible",page.locator("#contenu").get_by_text("500 FCFA").count()>=1)
             check("Cinq courbes et un anneau",page.locator(".graph.mini").count()==5 and page.locator(".anneau").count()==1)
             check("Alerte d'écoute si le mental est bas",page.get_by_text("Vous n'êtes pas seul",exact=False).count()==1)
-            page.locator(".g-mark").first.focus()
+            page.locator("#esp-contributions .g-mark").first.focus()
             check("Valeur lisible au clavier",page.get_by_text("Janvier :",exact=False).count()==1)
+            check("Contributions ouvertes en premier, bilan masqué",page.locator("#esp-contributions").is_visible() and page.locator("#esp-bilan").is_hidden())
+            page.get_by_role("button",name="Bilan",exact=True).click()
             page.locator('input[name="physique"][value="4"]').check(force=True)
             page.evaluate("synchroniser(true)"); page.wait_for_timeout(200)
             check("Bilan non effacé par l'actualisation",page.locator('input[name="physique"][value="4"]').is_checked())
@@ -207,6 +221,27 @@ with contextlib.ExitStack() as stack:
             check("Lecture privée et téléchargement disponibles",page.get_by_role("link",name="Ouvrir le fichier",exact=True).count()==1)
             page.get_by_role("button",name="Fermer",exact=True).click()
             ctx.close()
+            # Parcours ALPHA 12 et notifications, horloge fixée au 6 janvier 2027
+            for (w,fuseau) in ((390,"Africa/Abidjan"),(1280,"America/Toronto")):
+                ctx=browser.new_context(viewport={"width":w,"height":830},service_workers="block",timezone_id=fuseau); page=ctx.new_page()
+                page.route("**/lib/supabase.js*",lambda route:route.fulfill(body=mock+MOCK_ALPHA,content_type="text/javascript"))
+                page.route("**/fonts.googleapis.com/**",lambda route:route.abort())
+                page.clock.set_fixed_time("2027-01-06T12:00:00Z")
+                page.goto(base+"?connecte&membre#accueil"); page.locator(".parcours").wait_for()
+                texte=page.locator(".parcours").inner_text()
+                check(f"ALPHA 12 : jour 3 sur 12, matinale terminée {w}","Jour 3 sur 12" in texte and "terminée" in texte and page.locator(".parcours-jours li").count()==12 and page.locator(".jour.futur").count()==9)
+                check(f"ALPHA 12 : heure locale {w}",("20:00 GMT, 15:00 chez vous" in texte)==(fuseau!="Africa/Abidjan"))
+                check(f"Bandeau : la séance terminée laisse place à la suivante {w}","Soirée" in page.locator(".heros").inner_text() and "Matinale" not in page.locator(".heros-titre").inner_text())
+                page.get_by_role("button",name="J'ai participé aujourd'hui").click(); page.get_by_role("button",name="Participation enregistrée").wait_for()
+                check(f"ALPHA 12 : participation enregistrée {w}",page.locator(".jour.fait").count()==1 and page.evaluate("window.mockCalls.some(x=>x.table==='parcours_jours'&&x.change.jour==='2027-01-06')"))
+                check(f"ALPHA 12 : sans débordement, zones de 44 px {w}",page.evaluate("document.documentElement.scrollWidth===innerWidth && [...document.querySelectorAll('.parcours button')].every(e=>e.getBoundingClientRect().height>=43.5&&e.getBoundingClientRect().width>=43.5)"))
+                page.screenshot(path=str(CAPTURES/f"alpha12-{w}.png"),full_page=True)
+                page.get_by_role("button",name="Participation enregistrée").click(); page.get_by_role("button",name="J'ai participé aujourd'hui").wait_for()
+                check(f"ALPHA 12 : participation retirée {w}",page.locator(".jour.fait").count()==0)
+                page.evaluate("push={etat:'actif',matin:true,rencontres:false};filtres.reglages.onglet='rappels';aller('reglages')")
+                check(f"Notifications : réglages par appareil {w}",page.locator("#notif-matin").is_checked() and not page.locator("#notif-rencontres").is_checked())
+                page.get_by_role("button",name="Envoyer un essai").click(); page.get_by_text("Essai envoyé",exact=False).wait_for()
+                page.screenshot(path=str(CAPTURES/f"notifications-{w}.png"),full_page=True); ctx.close()
             # Aspirant : espace réduit
             for w in (360,1280):
                 ctx,page=new_page(w); page.goto(base+"?connecte&aspirant#membres"); page.locator(".heros").wait_for()
@@ -223,7 +258,7 @@ with contextlib.ExitStack() as stack:
             # Leader : journal, modification, identité, coupure de réseau
             ctx,page=new_page(390); page.goto(base+"?connecte#finances"); page.get_by_role("heading",name="Finances").wait_for()
             check("Chaque opération du mois est modifiable",page.locator('[data-act="edit-op"]').count()==page.evaluate("D.operations.length"))
-            page.get_by_role("button",name="Journal des opérations").click(); page.get_by_text("Modification par Leader Démo").wait_for()
+            page.locator(".menu-actions summary").click(); page.get_by_role("button",name="Journal des opérations").click(); page.get_by_text("Modification par Leader Démo").wait_for()
             check("Journal avec avant et après",page.get_by_text("Avant :",exact=False).count()==1); page.get_by_role("button",name="Fermer",exact=True).click()
             page.evaluate("gererCompte('demande')")
             check("E-mail non vérifié signalé, fiche non présélectionnée",page.locator("#fenetre").get_by_text("E-mail non vérifié").count()==1 and page.locator("#cp-m").input_value()=="")
@@ -234,7 +269,10 @@ with contextlib.ExitStack() as stack:
             check("Validation refusée sans vérification",page.evaluate("!window.mockCalls.some(x=>x.name==='valider_compte') && document.querySelector('#fenetre').open"))
             page.locator("#cp-verif").check(); page.get_by_role("button",name="Valider",exact=True).click(); page.get_by_text("Compte mis à jour.").wait_for()
             check("Vérification transmise à la base",page.evaluate("window.mockCalls.some(x=>x.name==='valider_compte'&&x.args.p_identite_verifiee===true)"))
-            page.evaluate("ouvrirForm('membre')"); page.locator("#x-prenoms").fill("Saisie en cours"); page.locator("#x-nom").fill("TEST")
+            check("Liste des finances : aucun bouton plein",page.evaluate("[...document.querySelectorAll('.liste .btn')].every(b=>getComputedStyle(b).backgroundColor==='rgba(0, 0, 0, 0)')"))
+            page.evaluate("ouvrirForm('membre')"); page.wait_for_timeout(100)
+            check("Formulaire : titre et Enregistrer toujours visibles",page.evaluate("()=>{const c=document.querySelector('#fenetre-corps');c.scrollTop=c.scrollHeight;const v=e=>{const r=document.querySelector(e).getBoundingClientRect();return r.top>=0&&r.bottom<=innerHeight};return c.scrollHeight>c.clientHeight&&v('#fenetre-titre')&&v('#fenetre-ok')}"))
+            page.screenshot(path=str(CAPTURES/"formulaire-390.png")); page.locator("#x-prenoms").fill("Saisie en cours"); page.locator("#x-nom").fill("TEST")
             ctx.set_offline(True); page.wait_for_timeout(200)
             check("Coupure : saisie conservée",page.locator("#x-prenoms").input_value()=="Saisie en cours" and page.locator("#fenetre .bandeau-reseau").is_visible())
             page.locator("#fenetre-ok").click(); page.wait_for_timeout(150)
