@@ -622,4 +622,4 @@ button.jour { cursor: pointer; } button.jour:hover { background: var(--fam-fond)
   .sous-onglets.defile { gap: .3rem; } .sous-onglets.defile button { padding-inline: .65rem; font-size: .85rem; }
 }
 .signaux + .message-apercu { margin: 1rem 0 0; } #form-bilan { border-top: 0; margin-top: 0; padding-top: 0; }
-@media (max-width: 359px) { .tete-page .menu-liste { left: 0; right: auto; } }
+@media (max-width: 359px) { .tete-page { position: relative; } .tete-page .menu-actions { position: static; } .tete-page .menu-liste { left: 0; right: auto; } }
