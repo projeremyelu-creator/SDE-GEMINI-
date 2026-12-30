@@ -312,8 +312,6 @@ input[type=file]::file-selector-button { border: 0; border-radius: 7px; backgrou
 .avatar-profil { width: 90px; height: 90px; border-radius: 50%; object-fit: cover; flex-shrink: 0; font-size: 1.5rem; }
 .avatar-entete { width: 25px; height: 25px; border-radius: 50%; object-fit: cover; vertical-align: middle; margin-right: .4rem; }
 
-.accueil-raccourcis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .6rem; margin-bottom: 1rem; }
-.accueil-raccourcis .btn { white-space: normal; }
 .aide-installation { font-size: .82rem; text-align: center; }
 .installation { width: min(100% - 2rem, 44rem); margin: clamp(1rem, 5vw, 3rem) auto; }
 .installation-actions { display: flex; flex-wrap: wrap; gap: .65rem; margin: 1.1rem 0 1.4rem; }
@@ -321,7 +319,6 @@ input[type=file]::file-selector-button { border: 0; border-radius: 7px; backgrou
 .import-local progress, #photo-profil-progression { display: block; width: 100%; height: .75rem; margin: .55rem 0; accent-color: var(--violet); }
 .import-local progress[hidden], #photo-profil-progression[hidden], #photo-profil-apercu[hidden] { display: none; }
 @media (max-width: 600px) {
-  .accueil-raccourcis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .entete-droite .aide-installation { max-width: 7rem; }
   .connecte .entete-droite .aide-installation { display: none; }
   .installation-actions .btn { flex: 1 1 100%; }
@@ -399,9 +396,6 @@ input[type=file]::file-selector-button { border: 0; border-radius: 7px; backgrou
 .marque-nom { font-family: var(--marque); letter-spacing: .04em; }
 .marque-sous { font-family: var(--corps); }
 
-/* Accueil : actions rapides */
-.accueil-raccourcis { grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr)); }
-.accueil-raccourcis .btn { justify-content: flex-start; text-align: left; }
 
 /* Anniversaires : aperçu compact de l'année */
 .annee-apercu { list-style: none; margin: .3rem 0 1rem; padding: 0; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: .35rem; }
@@ -418,10 +412,6 @@ input[type=file]::file-selector-button { border: 0; border-radius: 7px; backgrou
 
 /* Chiffres alignés : Cormorant dessine par défaut des chiffres elzéviriens (« 10 » lu « IO »). */
 h1, h2, h3, .stat b, .heros .grand, .date-bloc b, .compte, .annee-apercu b, .bilan b, .montant { font-variant-numeric: lining-nums; }
-@media (max-width: 600px) {
-  .accueil-raccourcis { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .45rem; }
-  .accueil-raccourcis .btn { font-size: .85rem; padding: .45rem .6rem; white-space: normal; }
-}
 /* La version Google de Cormorant n'a pas de chiffres alignés : les grands chiffres passent en Cinzel (charte). */
 .stat b, .heros .grand, .date-bloc b, .annee-apercu b { font-family: var(--marque); font-weight: 600; }
 
@@ -482,3 +472,81 @@ details > summary::after { content: "▾"; margin-left: .4rem; } details[open] >
 .tableau { overflow-x: auto; } .tableau table { border-collapse: collapse; width: 100%; font-size: .88rem; }
 .tableau th, .tableau td { padding: .45rem .5rem; border-bottom: 1px solid var(--bord); text-align: left; white-space: nowrap; }
 .pastille.gris { background: #6a6478; }
+
+/* ---------- Accueil ----------
+   Ordre de lecture : prochain rendez-vous, à faire, actions, chiffres, listes.
+   Couleurs par famille de rubriques : Commandement (nuit), Spiritualité (violet profond), Missions (vert militaire). */
+:root { --commandement: #1d2a5c; --spiritualite: #35105C; --missions: #4b5320; }
+.fam-commandement { --fam: var(--commandement); --fam-fond: #e6e9f4; }
+.fam-spiritualite { --fam: var(--spiritualite); --fam-fond: #efe9f8; }
+.fam-missions { --fam: var(--missions); --fam-fond: #ebeedd; }
+.accueil { display: grid; gap: 1rem; grid-template-columns: minmax(0, 1fr); }
+.accueil .carte { margin: 0 !important; }
+.accueil h2 { font-size: 1.35rem; }
+.accueil .carte > h2, .titre-ico { display: flex; align-items: center; gap: .5rem; }
+.accueil-duo { display: grid; gap: 1rem; grid-template-columns: minmax(0, 1fr); align-items: start; }
+.accueil-pile { display: grid; gap: 1rem; min-width: 0; }
+
+.accueil .heros { margin: 0; display: grid; gap: 1.2rem; padding: clamp(1.1rem, 3vw, 1.8rem); }
+.heros > :not(.braises) { position: relative; min-width: 0; }
+.heros h1 { font-size: clamp(1.7rem, 4vw, 2.3rem); margin: 0 0 .9rem; overflow-wrap: anywhere; }
+.heros-date { font-size: .9rem; }
+.heros-date::first-letter { text-transform: uppercase; }
+.heros .heros-etiquette { font-size: .9rem; color: #e4dcf2; }
+.heros-etiquette b { color: #f0d36b; }
+.heros .heros-titre { font-size: 1.3rem; font-weight: 700; line-height: 1.25; overflow-wrap: anywhere; }
+.heros .heros-actions { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: .9rem; }
+.btn-clair { background: var(--ivoire); color: var(--violet-fonce); font-weight: 600; }
+.btn-contour-clair { background: rgba(20,17,43,.35); color: #fff; border-color: rgba(255,255,255,.55); }
+.heros .btn:focus-visible { outline-color: #f0d36b; }
+.heros-anniv { border-top: 1px solid rgba(212,175,55,.5); padding-top: 1rem; font-size: .92rem; }
+.heros .heros-anniv .grand { font-size: 1.9rem; margin: .25rem 0; }
+.heros-note { color: #e4dcf2; }
+
+.taches { list-style: none; margin: 0; padding: 0; }
+.taches li + li { border-top: 1px solid var(--bord); }
+.tache { display: flex; align-items: center; gap: .8rem; width: 100%; min-height: 60px; padding: .55rem .3rem; background: none; border: 0; border-radius: 10px; text-align: left; cursor: pointer; }
+.tache-corps { flex: 1; min-width: 0; }
+.tache b, .tache small { display: block; overflow-wrap: anywhere; }
+.tache small { color: var(--doux); font-size: .86rem; line-height: 1.35; }
+.chevron { color: var(--doux); }
+.tuile-ico { flex: none; display: grid; place-items: center; width: 2.5rem; height: 2.5rem; border-radius: 10px; background: var(--fam-fond, #f5e6e6); color: var(--fam, var(--rouge)); }
+
+.actions-rapides, .reperes { display: grid; gap: .6rem; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.action { display: flex; align-items: center; gap: .65rem; min-height: 64px; padding: .6rem .7rem; background: var(--carte); border: 1px solid #aaa3b1; border-radius: 12px; color: var(--texte); font-size: .92rem; font-weight: 600; line-height: 1.25; text-align: left; cursor: pointer; min-width: 0; }
+.action > span:last-child { min-width: 0; overflow-wrap: break-word; }
+.repere { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: .1rem .6rem; text-align: left; }
+.accueil .reperes .repere b { font-size: 1.6rem; color: var(--fam); }
+.repere .ico { color: var(--fam); width: 1.5rem; height: 1.5rem; }
+.repere span { grid-column: 1 / -1; line-height: 1.3; }
+.tache, .action, .repere { transition: background-color .18s ease, border-color .18s ease; }
+.tache:hover { background: #faf7ff; } .tache:active { background: #efe9f8; }
+.action:hover, .action:active, button.carte.repere:hover, button.carte.repere:active { border-color: var(--fam); background: var(--fam-fond); }
+
+.accueil .verset h2 { display: block; margin: 0; color: var(--rouge); font-size: 1.1rem; }
+.accueil .verset-ref { font-variant: normal; margin-bottom: .8rem; }
+.accueil .verset-ref cite { font-style: normal; font-weight: 700; }
+.accueil .verset-ref small { color: var(--doux); }
+.accueil-duo .ligne .btn-wa { background: transparent; color: #16663a; border-color: #16663a; }
+.accueil .fete-jour { border-color: var(--or); background: #fffaf0; }
+.accueil .annonce-epinglee .ico { color: var(--rouge); }
+.section-tete { display: flex; align-items: center; justify-content: space-between; gap: .2rem 1rem; flex-wrap: wrap; }
+.section-tete h2 { margin: 0; }
+.section-tete .lien { min-height: 44px; font-size: .9rem; }
+/* Le nom garde toujours sa place : les boutons passent dessous quand la colonne est étroite. */
+.accueil .ligne { flex-wrap: wrap; }
+.accueil .ligne-corps { flex: 1 1 11rem; }
+
+@media (min-width: 700px) {
+  .accueil .heros { grid-template-columns: minmax(0, 1fr) minmax(200px, 30%); align-items: end; }
+  .heros-anniv { border-top: 0; padding-top: 0; border-left: 1px solid rgba(212,175,55,.5); padding-left: 1.4rem; }
+  .reperes { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
+}
+@media (min-width: 1000px) {
+  .accueil-duo { grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr); align-items: stretch; }
+  .accueil-duo.egal { grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); grid-template-columns: none; }
+}
+@media (max-width: 359px) { .action { flex-direction: column; align-items: flex-start; } }
+/* Ordinateur : la colonne du menu reste sombre jusqu'en bas des longues pages. */
+@media (min-width: 900px) { body.connecte { background: linear-gradient(to right, var(--nuit) 236px, #f8f6f0 236px); } }
+@media print { body.connecte { background: #fff; } }

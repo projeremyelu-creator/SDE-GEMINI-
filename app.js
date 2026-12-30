@@ -352,6 +352,11 @@ const ICONES = {
   espace: '<path d="M3 20h18"/><path d="M4 15l5-5 4 3 7-8"/><path d="M15.5 5H20v4.5"/>',
   reglages: '<circle cx="12" cy="12" r="3"/><path d="M12 2.8v2.6M12 18.6v2.6M2.8 12h2.6M18.6 12h2.6M5.5 5.5l1.9 1.9M16.6 16.6l1.9 1.9M5.5 18.5l1.9-1.9M16.6 7.4l1.9-1.9"/>',
   plus: '<circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/>',
+  suite: '<path d="M9 5l7 7-7 7"/>',
+  personne: '<circle cx="10" cy="8" r="3.8"/><path d="M3 20.5c.7-3.9 3.5-6 7-6 1.5 0 2.9.4 4 1.1"/><path d="M15.5 18.5l2 2 4-4.5"/>',
+  partager: '<circle cx="6" cy="12" r="2.5"/><circle cx="17.5" cy="5.5" r="2.5"/><circle cx="17.5" cy="18.5" r="2.5"/><path d="M8.2 10.8l7.1-4M8.2 13.2l7.1 4"/>',
+  epingle: '<path d="M9 3.5h6l-1 6 3.5 3.5h-11L10 9.5z"/><path d="M12 13v7.5"/>',
+  cloche: '<path d="M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 1.5h-15z"/><path d="M10 20.5h4"/>',
   fermer: '<path d="M6 6l12 12M18 6 6 18"/>'
 };
 const icone = (k, cls = "ico") => `<svg class="${cls}" viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${ICONES[k] || ""}</svg>`;
@@ -536,56 +541,89 @@ function membresFiltres() {
 /* ---------- Vues de l'application ---------- */
 const VUES = {
   accueil() {
-    const auj = voit("anniversaires") ? anniversairesAVenir(0) : [];
-    const bientot = !voit("anniversaires") ? [] : anniversairesAVenir(Number(prefs.rappelJours) || 7).filter((x) => x.p.dans > 0);
-    const f = fondationInfo(); const iso = isoJour(aujourdhui());
-    const evts = D.evenements.filter((e) => e.date >= iso).sort(triEvt).slice(0, 4);
-    const moisCourant = pad(new Date().getMonth() + 1);
+    const iso = isoJour(aujourdhui()), f = fondationInfo(), anniv = voit("anniversaires");
+    const jours = Number(prefs.rappelJours) || 7;
+    const auj = anniv ? anniversairesAVenir(0) : [];
+    const bientot = anniv ? anniversairesAVenir(jours).filter((x) => x.p.dans > 0) : [];
+    const suivant = anniv && !bientot.length ? anniversairesAVenir(366).find((x) => x.p.dans > 0) : null;
+    const avenir = D.evenements.filter((e) => e.date >= iso).sort(triEvt);
+    const [prochain, ...suite] = avenir;
+    const evtsJour = avenir.filter((e) => e.date === iso);
     const [ref, verset] = versetDuJour();
-    const epinglees = D.annonces.filter((a) => a.epingle);
-    const enAttente = peut("admin") ? D.profils.filter(p => p.role === "attente").length : 0;
-    const evtJour = D.evenements.filter((e) => e.date === iso).sort(triEvt)[0];
-    const actionsJour = [
-      peut("agenda") && evtJour ? `<button class="btn" data-act="pointer" data-id="${evtJour.id}">${icone("agenda")} Pointer « ${esc(evtJour.titre)} »</button>` : "",
-      peut("agenda") && !evtJour ? `<button class="btn btn-ghost" data-act="ajout-evt">${icone("agenda")} Nouvel événement</button>` : "",
-      peut("finances") ? `<button class="btn btn-ghost" data-act="ajout-op" data-v="entree">${icone("finances")} Enregistrer une entrée</button>` : "",
-      peut("membres") ? `<button class="btn btn-ghost" data-act="ajout-membre">${icone("membres")} Nouveau membre</button>` : "",
-      peut("finances") ? "" : `<button class="btn" data-act="aller" data-v="espace">${icone("espace")} Mon espace</button>`,
-      voit("prieres") ? `<button class="btn btn-ghost" data-act="aller" data-v="prieres">${icone("prieres")} Déposer un sujet de prière</button>` : `<button class="btn btn-ghost" data-act="aller" data-v="programmes">${icone("programmes")} Les programmes</button>`,
-      voit("carte") ? `<button class="btn btn-ghost" data-act="aller" data-v="carte">${icone("carte")} Ma carte de membre</button>` : ""
+    const moi = membre(profil.membre_id), salut = moi ? prenom(moi) : (profil.nom || "").split(" ")[0];
+
+    /* 1. Ce qui attend une décision ou un geste de la personne connectée. */
+    const enAttente = peut("admin") ? D.profils.filter((p) => p.role === "attente").length : 0;
+    const incompletes = peut("membres") ? actifs().filter((m) => !ficheComplete(m)).length : 0;
+    const tache = (ic, titre, texte, attrs) => `<li><button type="button" class="tache" ${attrs}><span class="tuile-ico">${icone(ic)}</span><span class="tache-corps"><b>${titre}</b><small>${texte}</small></span>${icone("suite", "ico chevron")}</button></li>`;
+    const taches = [
+      ...(peut("agenda") ? evtsJour.map((e) => tache("agenda", "Pointer les présences", `${esc(e.titre)}${nbPresents(e.id) ? ` · ${pluriel(nbPresents(e.id), "présent")}` : ""}`, `data-act="pointer" data-id="${e.id}"`)) : []),
+      enAttente ? tache("personne", `Valider ${pluriel(enAttente, "demande")} d'accès`, "Un appel confirme l'identité avant l'ouverture du compte", 'data-act="aller" data-v="reglages" data-onglet="comptes"') : "",
+      incompletes ? tache("membres", `Compléter ${pluriel(incompletes, "fiche")}`, "Des informations manquent sur ces membres", 'data-act="aller" data-v="membres" data-completude="incomplete"') : "",
+      D.bilans.some((b) => b.semaine === lundi()) ? "" : tache("espace", "Faire mon bilan de la semaine", "Privé : vous seul pouvez le lire", 'data-act="aller" data-v="espace"')
+    ].filter(Boolean);
+
+    /* 2. Actions rapides : quatre au plus, selon les droits. */
+    const action = (fam, ic, texte, attrs) => `<button type="button" class="action fam-${fam}" ${attrs}><span class="tuile-ico">${icone(ic)}</span><span>${texte}</span></button>`;
+    const actions = [
+      peut("agenda") && action("missions", "agenda", "Nouvel événement", 'data-act="ajout-evt"'),
+      peut("finances") && action("commandement", "finances", "Enregistrer une entrée", 'data-act="ajout-op" data-v="entree"'),
+      peut("membres") && action("commandement", "membres", "Nouveau membre", 'data-act="ajout-membre"'),
+      voit("prieres") && action("spiritualite", "prieres", "Déposer un sujet de prière", 'data-act="aller" data-v="prieres"'),
+      !peut("finances") && action("commandement", "espace", "Mon espace", 'data-act="aller" data-v="espace"'),
+      voit("carte") && action("missions", "carte", "Ma carte de membre", 'data-act="aller" data-v="carte"'),
+      action("missions", "programmes", "Les programmes", 'data-act="aller" data-v="programmes"'),
+      action("spiritualite", "annonces", "Les annonces", 'data-act="aller" data-v="annonces"')
     ].filter(Boolean).slice(0, 4);
-    const prieresOuvertes = D.prieres.filter((p) => !p.exaucee).length;
-    let heros;
-    if (!f) heros = `<h2>Anniversaire du mouvement</h2><p>Date de fondation non renseignée.</p>`;
-    else if (f.p.dans === 0) heros = `<p>Aujourd'hui, c'est l'anniversaire du mouvement !</p><p class="grand">${f.annees} ans</p><p>${esc(fondTxt())}</p>
-        <p style="margin-top:.8rem;display:flex;gap:.5rem;flex-wrap:wrap"><a class="btn btn-wa" href="${lienWaLibre(messageFondation())}" target="_blank" rel="noopener">Partager sur WhatsApp</a></p>`;
-    else heros = `<p>Anniversaire du mouvement</p><p class="grand compte">${f.p.dans === 1 ? "Demain" : `J − ${f.p.dans}`}</p><p>${f.annees} ans le ${dateFr(isoJour(f.p.date))} · ${esc(fondTxt())}</p>`;
+
+    /* 3. Repères chiffrés */
+    const stat = (fam, v, n, un, plus) => `<button type="button" class="carte stat repere fam-${fam}" data-act="aller" data-v="${v}">${icone(v)}<b>${n}</b><span>${n > 1 ? plus : un}</span></button>`;
+    const mois = MOIS[new Date().getMonth()], nbAnnivMois = actifs().filter((m) => (m.anniv || "").startsWith(pad(new Date().getMonth() + 1))).length;
+    const reperes = [
+      voit("membres") && stat("commandement", "membres", actifs().length, "membre actif", "membres actifs"),
+      anniv && stat("spiritualite", "anniversaires", nbAnnivMois, `anniversaire en ${mois}`, `anniversaires en ${mois}`),
+      stat("missions", "agenda", avenir.length, "événement à venir", "événements à venir"),
+      voit("prieres") && stat("spiritualite", "prieres", D.prieres.filter((p) => !p.exaucee).length, "sujet de prière", "sujets de prière")
+    ].filter(Boolean);
+
+    /* 4. Bandeau : salutation, prochain rendez-vous, anniversaire du mouvement */
+    const meet = prochain ? lienMeetEvt(prochain.lieu) : "";
+    const quand = prochain ? dansTexte(Math.round((parseISO(prochain.date) - aujourdhui()) / 86400000)) : "";
+    const rdv = prochain ? `<p class="heros-etiquette">Prochain rendez-vous · <b>${quand}</b></p>
+        <p class="heros-titre">${esc(prochain.titre)}</p>
+        <p>${[prochain.date !== iso && dateFr(prochain.date), prochain.heure && `à ${esc(prochain.heure.slice(0, 5))}`, prochain.lieu && (meet ? "Google Meet" : esc(prochain.lieu))].filter(Boolean).join(" · ")}</p>
+        <p class="heros-actions">${meet ? `<a class="btn btn-clair" href="${esc(meet)}" target="_blank" rel="noopener noreferrer">Rejoindre la rencontre</a>` : ""}<button type="button" class="btn ${meet ? "btn-contour-clair" : "btn-clair"}" data-act="aller" data-v="agenda">Voir l'agenda</button><a class="btn btn-contour-clair" href="${lienWaLibre(texteEvt(prochain))}" target="_blank" rel="noopener" aria-label="Partager ce rendez-vous sur WhatsApp">${icone("partager")} Partager</a></p>`
+      : `<p class="heros-etiquette">Prochain rendez-vous</p><p class="heros-titre">Aucun événement prévu</p>
+        ${peut("agenda") ? `<p class="heros-actions"><button type="button" class="btn btn-clair" data-act="ajout-evt">Créer un événement</button></p>` : "<p>Les prochaines rencontres s'afficheront ici.</p>"}`;
+    const fondation = !f ? "" : f.p.dans === 0
+      ? `<div class="heros-anniv fete"><p>Aujourd'hui, le mouvement fête ses</p><p class="grand">${f.annees} ans</p><p>${esc(fondTxt())}</p><p class="heros-actions"><a class="btn btn-wa" href="${lienWaLibre(messageFondation())}" target="_blank" rel="noopener">Partager sur WhatsApp</a></p></div>`
+      : `<div class="heros-anniv"><p>Anniversaire du mouvement</p><p class="grand compte">${f.p.dans === 1 ? "Demain" : `J − ${f.p.dans}`}</p><p>${f.annees} ans le ${jourMois(isoJour(f.p.date).slice(5))} ${f.p.date.getFullYear()}</p><p class="heros-note">${esc(fondTxt())}</p></div>`;
     const braises = Array.from({ length: 12 }, (_, i) => `<i style="left:${(i * 83) % 100}%;animation-delay:${(i * 0.53).toFixed(2)}s"></i>`).join("");
-    const nbAnnivMois = actifs().filter((m) => (m.anniv || "").startsWith(moisCourant)).length;
-    const nbEvtAVenir = D.evenements.filter((e) => e.date >= iso).length;
-    return `
-      <h1 class="sr-only">Accueil</h1>
-      <div class="accueil-raccourcis" role="group" aria-label="Actions rapides">${actionsJour.join("")}</div>
-      <section class="heros"><div class="braises" aria-hidden="true">${braises}</div>${heros}</section>
-      ${enAttente ? `<section class="carte alerte"><h2>👤 ${pluriel(enAttente, "demande", "demandes")} d'accès</h2><p>Des personnes attendent que vous validiez leur compte.</p><button class="btn btn-sm" data-act="aller" data-v="reglages" data-onglet="comptes">Voir les demandes</button></section>` : ""}
-      ${auj.length ? `<section class="carte alerte"><h2>🎂 Anniversaire${auj.length > 1 ? "s" : ""} aujourd'hui</h2><ul class="liste">${auj.map(ligneAnniv).join("")}</ul></section>` : ""}
-      <section class="carte verset"><p class="verset-titre">Verset du jour</p><blockquote>« ${esc(verset)} »</blockquote><p class="verset-ref">${esc(ref)} <small>(Louis Segond 1910)</small> <button class="btn btn-sm btn-ghost" data-act="partager-verset">Partager</button></p></section>
-      <div class="grille" style="margin:1rem 0">
-        ${!voit("membres") ? "" : `<button class="carte stat" data-act="aller" data-v="membres"><b>${actifs().length}</b><span>${actifs().length > 1 ? "membres actifs" : "membre actif"}</span></button>
-        <button class="carte stat" data-act="aller" data-v="anniversaires"><b>${nbAnnivMois}</b><span>${nbAnnivMois > 1 ? "anniversaires" : "anniversaire"} en ${MOIS[new Date().getMonth()]}</span></button>`}
-        <button class="carte stat" data-act="aller" data-v="agenda"><b>${nbEvtAVenir}</b><span>${nbEvtAVenir > 1 ? "événements à venir" : "événement à venir"}</span></button>
-        ${voit("prieres") ? `<button class="carte stat" data-act="aller" data-v="prieres"><b>${prieresOuvertes}</b><span>${prieresOuvertes > 1 ? "sujets de prière" : "sujet de prière"}</span></button>` : ""}
+
+    const annivCourt = ({ m, p }) => `<li class="ligne"><span class="date-bloc"><b>${p.date.getDate()}</b><small>${MOIS_COURT[p.date.getMonth()]}</small></span>
+      <div class="ligne-corps"><p class="ligne-titre">${esc(nomComplet(m))}</p><p class="ligne-sous">${dansTexte(p.dans)}${m.annee ? ` · ${p.date.getFullYear() - Number(m.annee)} ans` : ""}</p></div></li>`;
+    const tete = (titre, v, lien) => `<div class="section-tete"><h2>${titre}</h2><button type="button" class="lien" data-act="aller" data-v="${v}">${lien}</button></div>`;
+
+    return `<div class="accueil">
+      <section class="heros"><div class="braises" aria-hidden="true">${braises}</div>
+        <div class="heros-corps"><p class="heros-date">${dateFr(iso)}</p><h1>Bonjour${salut ? ` ${esc(salut)}` : ""}</h1>${rdv}</div>${fondation}</section>
+      ${auj.length ? `<section class="carte fete-jour"><h2>${icone("anniversaires")} Anniversaire${auj.length > 1 ? "s" : ""} aujourd'hui</h2><ul class="liste">${auj.map(ligneAnniv).join("")}</ul></section>` : ""}
+      <div class="accueil-duo">
+        <div class="accueil-pile">
+          ${taches.length ? `<section class="carte"><h2>À faire</h2><ul class="taches">${taches.join("")}</ul></section>` : ""}
+          <section aria-labelledby="titre-actions"><h2 id="titre-actions" class="sr-only">Actions rapides</h2><div class="actions-rapides">${actions.join("")}</div></section>
+        </div>
+        <section class="carte verset"><h2 class="verset-titre">Verset du jour</h2><blockquote>« ${esc(verset)} »</blockquote><p class="verset-ref"><cite>${esc(ref)}</cite> <small>Louis Segond 1910</small></p><button type="button" class="btn btn-sm btn-ghost" data-act="partager-verset">${icone("partager")} Partager</button></section>
       </div>
-      ${epinglees.map((a) => `<section class="carte"><h2>📌 ${esc(a.titre)}</h2><div class="message-apercu">${esc(a.texte)}</div></section>`).join("")}
-      <div class="grille-2" style="margin-top:1rem">
-        ${!voit("anniversaires") ? "" : `<section class="carte"><h2>Anniversaires à venir</h2>
-          ${bientot.length ? `<ul class="liste">${bientot.map(ligneAnniv).join("")}</ul>` : `<p class="vide">Aucun anniversaire dans les ${prefs.rappelJours} prochains jours.</p>`}
-          <p><button class="btn btn-ghost btn-sm" data-act="aller" data-v="anniversaires">Tous les anniversaires</button></p></section>`}
-        <section class="carte"><h2>Prochains rendez-vous</h2>
-          ${evts.length ? `<ul class="liste">${evts.map((e) => ligneEvt(e)).join("")}</ul>` : `<p class="vide">Aucun événement prévu.</p>`}
-          <p><button class="btn btn-ghost btn-sm" data-act="aller" data-v="agenda">Tout l'agenda</button></p></section>
+      <section aria-labelledby="titre-reperes"><h2 id="titre-reperes" class="sr-only">Le mouvement en chiffres</h2><div class="reperes">${reperes.join("")}</div></section>
+      ${D.annonces.filter((x) => x.epingle).map((x) => `<section class="carte annonce-epinglee"><h2>${icone("epingle")} ${esc(x.titre)}</h2><div class="message-apercu">${esc(x.texte)}</div></section>`).join("")}
+      <div class="accueil-duo egal">
+        <section class="carte">${tete("Ensuite à l'agenda", "agenda", "Tout l'agenda")}
+          ${suite.length ? `<ul class="liste">${suite.slice(0, 3).map((e) => ligneEvt(e)).join("")}</ul>` : `<p class="vide">Pas d'autre rendez-vous pour le moment.</p>`}</section>
+        ${!anniv ? "" : `<section class="carte">${tete("Anniversaires à venir", "anniversaires", "Tous les anniversaires")}
+          ${bientot.length ? `<ul class="liste">${bientot.slice(0, 4).map(annivCourt).join("")}</ul>` : `<p class="aide">Aucun dans les ${jours} prochains jours.${suivant ? " Le prochain :" : ""}</p>${suivant ? `<ul class="liste">${annivCourt(suivant)}</ul>` : ""}`}</section>`}
       </div>
-      ${voit("anniversaires") ? notifBandeau() : ""}`;
+      ${anniv ? notifBandeau() : ""}</div>`;
   },
 
   membres() {
@@ -941,7 +979,7 @@ function membresDe(s) {
 }
 function notifBandeau() {
   if (!("Notification" in window) || Notification.permission !== "default") return "";
-  return `<section class="carte" style="margin-top:1rem"><h3>🔔 Être prévenu des anniversaires</h3><p>Activez les notifications pour recevoir un rappel des anniversaires et rendez-vous du jour à l'ouverture de l'application.</p><button class="btn btn-sm" data-act="notifs">Activer</button></section>`;
+  return `<section class="carte" style="margin-top:1rem"><h3 class="titre-ico">${icone("cloche")} Être prévenu des anniversaires</h3><p>Activez les notifications pour recevoir un rappel des anniversaires et rendez-vous du jour à l'ouverture de l'application.</p><button class="btn btn-sm" data-act="notifs">Activer</button></section>`;
 }
 
 /* ---------- Mon espace (privé) ---------- */
@@ -1887,7 +1925,7 @@ document.addEventListener("click", async (ev) => {
       $("#fenetre-ok").textContent="Enregistrer";$("#fenetre-suppr").hidden=true;
       fenetre(async f=>{if(!confirm("Enregistrer cette décision sans créer de versement ?"))return false;await enregistrer("demandes_assistance",{statut:f.elements.decision.value},id);rendre();toast("Décision enregistrée.");});
     },
-    aller: () => { if ($("#fenetre").open) $("#fenetre").close(); if (el.dataset.onglet) filtres.reglages.onglet = el.dataset.onglet; aller(el.dataset.v); },
+    aller: () => { if ($("#fenetre").open) $("#fenetre").close(); if (el.dataset.onglet) filtres.reglages.onglet = el.dataset.onglet; if (el.dataset.completude) filtres.membres = { ...filtres.membres, q: "", statut: "", implantation: "", archives: false, completude: el.dataset.completude }; aller(el.dataset.v); },
     "onglet-reglages": () => { filtres.reglages.onglet = el.dataset.v; rendre(); $(`[data-act="onglet-reglages"][data-v="${el.dataset.v}"]`)?.focus(); },
     "auth-mode": () => { modeAuth = el.dataset.v; rendre(); },
     "toggle-mdp": () => {

@@ -1,6 +1,6 @@
 /* Service worker : seuls les fichiers publics de l’interface sont disponibles hors connexion. */
-const CACHE = "sde-gestion-v12.1";
-const FICHIERS = ["./", "index.html", "installer.html", "styles.css?v=12.1", "app.js?v=12.1", "lib/supabase.js", "lib/qrcode.js", "manifest.webmanifest", "logo-sde.png", "alpha-12-logo-2027.png", "icone-192.png", "icone-512.png"];
+const CACHE = "sde-gestion-v12.2";
+const FICHIERS = ["./", "index.html", "installer.html", "styles.css?v=12.2", "app.js?v=12.2", "lib/supabase.js", "lib/qrcode.js", "manifest.webmanifest", "logo-sde.png", "alpha-12-logo-2027.png", "icone-192.png", "icone-512.png"];
 
 self.addEventListener("install", (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FICHIERS)).then(() => self.skipWaiting()));

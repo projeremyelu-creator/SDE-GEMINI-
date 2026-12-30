@@ -11,7 +11,7 @@ En ligne : https://gestion.mouvement-sde.org (ancienne adresse : https://projere
 
 | Rubrique | Fonctions |
 |---|---|
-| **Accueil** | Compte à rebours jusqu'à l'anniversaire du mouvement, verset du jour (Louis Segond 1910), anniversaires du jour et de la semaine, annonces épinglées, prochains rendez-vous, demandes d'accès en attente |
+| **Accueil** | Salutation et prochain rendez-vous, compte à rebours de l'anniversaire du mouvement, bloc « À faire » selon le rôle (présences, demandes d'accès, fiches incomplètes, bilan), actions rapides, verset du jour (Louis Segond 1910), chiffres, annonces épinglées, anniversaires |
 | **Membres** | Fiches complètes (anniversaire, année et lieu de naissance, téléphone, statut, fonction, implantation, pôle, matricule…), photo, recherche, filtres, archivage, appel et WhatsApp, export CSV |
 | **Anniversaires** | Anniversaire du mouvement, 30 prochains jours, calendrier de l'année, vœux WhatsApp, **affiche d'anniversaire** générée automatiquement, lien **« Complète ta fiche »** pour les fiches incomplètes |
 | **Agenda** | Événements, **pointage des présences** (membres et visiteurs), assiduité, membres à recontacter, export vers l'agenda du téléphone |
