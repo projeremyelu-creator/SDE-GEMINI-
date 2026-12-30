@@ -360,7 +360,20 @@ const ICONES = {
   cloche: '<path d="M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 1.5h-15z"/><path d="M10 20.5h4"/>',
   telephone: '<path d="M6 3.5h3l1.5 4.5-2 1.5a12 12 0 0 0 6 6l1.5-2 4.5 1.5v3a2 2 0 0 1-2.2 2A17 17 0 0 1 4 5.7a2 2 0 0 1 2-2.2z"/>',
   coche: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
-  fermer: '<path d="M6 6l12 12M18 6 6 18"/>'
+  fermer: '<path d="M6 6l12 12M18 6 6 18"/>',
+  retour: '<path d="M15 5l-7 7 7 7"/>',
+  modifier: '<path d="M4 20l1-4.5L16.5 4a2 2 0 0 1 3 0l.5.5a2 2 0 0 1 0 3L8.500 19z"/><path d="M14.500 6l3.500 3.500"/>',
+  supprimer: '<path d="M4.500 7h15"/><path d="M9.500 7V4.500h5V7"/><path d="M6.500 7l1 13h9l1-13"/><path d="M10.500 11v5M13.500 11v5"/>',
+  telecharger: '<path d="M12 4v11"/><path d="M7.500 11l4.500 4.500L16.500 11"/><path d="M4.500 20h15"/>',
+  lire: '<path d="M8 5.500v13l10.500-6.500z"/>',
+  document: '<path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4"/><path d="M9 12h6M9 16h6"/>',
+  audio: '<path d="M4 14v-2a8 8 0 0 1 16 0v2"/><rect x="3" y="14" width="4.500" height="6.500" rx="1.500"/><rect x="16.500" y="14" width="4.500" height="6.500" rx="1.500"/>',
+  video: '<rect x="2.500" y="6" width="13" height="12" rx="2"/><path d="M15.500 10.500l6-3.500v10l-6-3.500z"/>',
+  image: '<rect x="3" y="4.500" width="18" height="15" rx="2"/><circle cx="8.500" cy="9.500" r="1.700"/><path d="M4 17.500l5-4.500 3.500 3 3-2.500 4.500 4"/>',
+  lien: '<path d="M10 14a4 4 0 0 0 5.700 0l3.300-3.300a4 4 0 0 0-5.700-5.700L12 6.300"/><path d="M14 10a4 4 0 0 0-5.700 0L5 13.300A4 4 0 0 0 10.700 19l1.300-1.300"/>',
+  cadenas: '<rect x="5" y="10.500" width="14" height="10" rx="2"/><path d="M8 10.500V8a4 4 0 0 1 8 0v2.500"/>',
+  sortir: '<path d="M10 4H5v16h5"/><path d="M14.500 8l4 4-4 4"/><path d="M18.500 12H9.500"/>',
+  actualiser: '<path d="M19.500 12a7.500 7.500 0 1 1-2.200-5.300"/><path d="M19.500 3.500v4h-4"/>'
 };
 const icone = (k, cls = "ico") => `<svg class="${cls}" viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${ICONES[k] || ""}</svg>`;
 
@@ -393,7 +406,7 @@ const barreBas = () => peut("finances") ? ["accueil", "membres", "agenda", "fina
 const ASPIRANT = ["accueil", "espace", "agenda", "programmes", "annonces", "reglages"];
 const voit = (v) => role() === "aspirant" ? ASPIRANT.includes(v) : v !== "finances" || peut("finances");
 let vue = "accueil";
-const filtres = { membres: { q: "", statut: "", implantation: "", completude: "", archives: false, ouvert: false }, biblio: { q: "", type: "" }, agenda: { passes: false }, finances: { mois: isoMois(new Date()) }, espace: { annee: String(new Date().getFullYear()), onglet: "bilan" }, reglages: { onglet: "compte" } };
+const filtres = { membres: { q: "", statut: "", implantation: "", completude: "", archives: false, ouvert: false }, biblio: { q: "", type: "" }, anniversaires: { mois: null }, agenda: { onglet: "avenir", mois: isoMois(new Date()), jour: null, passes: false, tout: false }, prieres: { onglet: "cours", ouvert: false }, organisation: { onglet: "structure" }, finances: { mois: isoMois(new Date()), onglet: "bilan", groupe: "" }, espace: { annee: String(new Date().getFullYear()), onglet: "bilan" }, reglages: { onglet: "compte" } };
 
 function construireOnglets() {
   const bouton = (v, cls = "", court = false) => `<button type="button" data-vue="${v}" class="${cls}${familleDe(v) ? ` fam-${familleDe(v)}` : ""}${v === vue ? " actif" : ""}" ${v === vue ? 'aria-current="page"' : ""}>${icone(v)}<span>${court ? titreVue(v).replace("Mon espace", "Espace") : titreVue(v)}</span></button>`;
@@ -551,6 +564,40 @@ function membresFiltres() {
 }
 
 /* ---------- Vues de l'application ---------- */
+/* ---------- Composants communs des pages ---------- */
+const pagePartie = (k, actif, html) => `<div class="espace-partie"${k === actif ? "" : " hidden"} id="partie-${k}">${html}</div>`;
+const tete = (titre, sous = "", actions = "") => `<div class="tete-page"><h1>${titre}</h1>${actions}</div>${sous ? `<p class="sous-page">${sous}</p>` : ""}`;
+/** Onglets d'une page : l'onglet choisi est gardé dans filtres[page].onglet. */
+const ongletsPage = (page, actif, liste, libelle) => `<div class="sous-onglets defile" role="group" aria-label="${libelle}">${liste.map(([k, l, n]) => `<button type="button" class="${k === actif ? "actif" : ""}" data-act="onglet-page" data-p="${page}" data-v="${k}" aria-pressed="${k === actif}">${l}${n != null ? ` <span class="nb">${n}</span>` : ""}</button>`).join("")}</div>`;
+const choisirOnglet = (page, liste) => liste.some(([k]) => k === filtres[page].onglet) ? filtres[page].onglet : liste[0][0];
+/** Menu « ••• » : actions secondaires d'une ligne ou d'une page. */
+const menuPlus = (nom, items) => { const l = items.filter(Boolean); return l.length ? `<details class="menu-actions"><summary class="btn btn-ghost btn-ico" aria-label="${esc(nom ? `Plus d'actions : ${nom}` : "Plus d'actions")}">${icone("plus")}</summary><div class="menu-liste">${l.join("")}</div></details>` : ""; };
+const itemMenu = (ico, texte, act, id = "", attrs = "") => `<button type="button" data-act="${act}"${id ? ` data-id="${id}"` : ""} ${attrs}>${icone(ico)}<span>${texte}</span></button>`;
+const itemWa = (texte, href) => `<a href="${href}" target="_blank" rel="noopener">${icone("partager")}<span>${texte}</span></a>`;
+const boutonWa = (href, libelle, attrs = "") => `<a class="btn btn-wa btn-ico" href="${href}" target="_blank" rel="noopener" aria-label="${esc(libelle)}" ${attrs}></a>`;
+const etatVide = (ico, texte, action = "") => `<div class="etat-vide"><span class="tuile-ico">${icone(ico)}</span><p>${texte}</p>${action}</div>`;
+const rangee = (ico, titre, sous, attrs) => `<li><button type="button" class="tache" ${attrs}><span class="tuile-ico">${icone(ico)}</span><span class="tache-corps"><b>${titre}</b>${sous ? `<small>${sous}</small>` : ""}</span>${icone("suite", "ico chevron")}</button></li>`;
+const estAlpha12 = (t) => /\b(?:alpha|aleph)\s*12\b/i.test(String(t || ""));
+const blocDate = (iso, jour = false) => { const d = parseISO(iso); return `<span class="date-bloc">${jour ? `<small>${d.toLocaleDateString("fr-FR", { weekday: "short" })}</small>` : ""}<b>${d.getDate()}</b><small>${MOIS_COURT[d.getMonth()]}</small></span>`; };
+const decalerMois = (ym, n) => { const [a, m] = ym.split("-").map(Number); return isoMois(new Date(a, m - 1 + n, 1)); };
+const majuscule = (t) => t[0].toUpperCase() + t.slice(1);
+
+/** Mois en grille : le nombre de points indique les rencontres du jour (3 au plus), le libellé donne le compte exact. */
+function calendrierMois(ym, choisi) {
+  const [a, m] = ym.split("-").map(Number), decal = (new Date(a, m - 1, 1).getDay() + 6) % 7, nb = new Date(a, m, 0).getDate(), auj = isoJour(aujourdhui());
+  const cases = Array.from({ length: nb }, (_, i) => {
+    const iso = `${ym}-${pad(i + 1)}`, n = D.evenements.filter((e) => e.date === iso).length, cls = `cal-j${iso === auj ? " auj" : ""}${n ? " plein" : ""}`, col = i ? "" : ` style="grid-column:${decal + 1}"`;
+    return n ? `<button type="button" class="${cls}" data-act="jour-agenda" data-v="${iso}" aria-pressed="${iso === choisi}" aria-label="${dateFr(iso)} : ${pluriel(n, "rencontre")}"${col}><b>${i + 1}</b><i aria-hidden="true">${"<u></u>".repeat(Math.min(n, 3))}</i></button>` : `<span class="${cls}"${col}><b>${i + 1}</b></span>`;
+  }).join("");
+  return `<section class="carte calendrier"><div class="cal-tete"><button type="button" class="btn btn-ghost btn-ico" data-act="mois-agenda" data-v="-1" aria-label="Mois précédent">${icone("retour")}</button><h2 aria-live="polite">${majuscule(moisFr(ym))}</h2><button type="button" class="btn btn-ghost btn-ico" data-act="mois-agenda" data-v="1" aria-label="Mois suivant">${icone("suite")}</button></div>
+    <div class="cal-grille" role="group" aria-label="Jours de ${moisFr(ym)}">${["L", "M", "M", "J", "V", "S", "D"].map((j) => `<span class="cal-nom" aria-hidden="true">${j}</span>`).join("")}${cases}</div></section>`;
+}
+/** Rencontres groupées par mois puis par jour : la date n'est écrite qu'une fois. */
+function agendaParJour(liste, complet) {
+  const mois = [...new Set(liste.map((e) => e.date.slice(0, 7)))];
+  return mois.map((ym) => { const l = liste.filter((e) => e.date.startsWith(ym)); return `<h3 class="mois-titre">${majuscule(moisFr(ym))} <small>${pluriel(l.length, "rencontre")}</small></h3><ul class="jours">${[...new Set(l.map((e) => e.date))].map((j) => `<li class="jour-bloc${j === isoJour(aujourdhui()) ? " auj" : ""}">${blocDate(j, true)}<ul class="liste compacte">${l.filter((e) => e.date === j).map((e) => ligneEvt(e, complet, true)).join("")}</ul></li>`).join("")}</ul>`; }).join("");
+}
+
 const VUES = {
   accueil() {
     const iso = isoJour(aujourdhui()), f = fondationInfo(), anniv = voit("anniversaires");
@@ -658,239 +705,179 @@ const VUES = {
           <label class="case"><input type="checkbox" id="f-archives" ${F.archives ? "checked" : ""}> Voir les archivés</label>
           ${nbFiltres ? `<button type="button" class="lien" data-act="effacer-filtres">Effacer les filtres</button>` : ""}</div></div>
       <section class="carte"><p class="aide" role="status">${pluriel(liste.length, "membre affiché", "membres affichés")}${peut("membres") && incompletes ? ` · ${pluriel(incompletes, "fiche")} à compléter (date, année et lieu de naissance)` : ""}</p>
-        ${liste.length ? `<ul class="liste">${liste.map((m) => `
+        ${liste.length ? `<ul class="liste compacte deux">${liste.map((m) => `
           <li class="ligne cliquable" data-act="fiche-membre" data-id="${m.id}">
             ${pastille(m)}
             <div class="ligne-corps"><p class="ligne-titre"><button type="button" class="nom-fiche" data-act="fiche-membre" data-id="${m.id}" aria-label="Voir la fiche de ${esc(nomComplet(m))}">${esc(nomComplet(m))}</button></p>
-              <p class="ligne-sous">${[m.statut && `<span class="etiquette">${esc(m.statut)}</span>`, m.fonction && esc(m.fonction), m.anniv && `<span class="avec-ico">${icone("anniversaires")}${jourMois(m.anniv)}${m.annee ? " " + m.annee : ""}</span>`, m.implantation && esc(m.implantation)].filter(Boolean).join(" · ")}</p></div>
-            <span class="ligne-actions">${m.telephone ? `<a class="btn btn-sm btn-ghost" href="tel:${esc(String(m.telephone).replace(/\s/g, ""))}" aria-label="Appeler ${esc(prenom(m))}">${icone("telephone")}</a><a class="btn btn-sm btn-wa" href="${lienWa(m.telephone, "")}" target="_blank" rel="noopener" aria-label="Écrire sur WhatsApp">WhatsApp</a>` : ""}</span>
-          </li>`).join("")}</ul>` : `<p class="vide">Aucun membre ne correspond.</p>`}
+              <p class="ligne-sous">${m.statut ? `<span class="etiquette">${esc(m.statut)}</span> ` : ""}${[m.fonction && m.fonction !== m.statut && esc(m.fonction), m.implantation && esc(m.implantation)].filter(Boolean).join(" · ")}</p>
+              <p class="ligne-sous">${m.anniv ? `<span class="avec-ico">${icone("anniversaires")}${jourMois(m.anniv)}${m.annee ? " " + m.annee : ""}</span>` : peut("membres") ? '<span class="a-completer">Anniversaire à renseigner</span>' : ""}</p></div>
+            <span class="ligne-actions">${m.telephone ? `<a class="btn btn-ghost btn-ico grand-ecran" href="tel:${esc(String(m.telephone).replace(/\s/g, ""))}" aria-label="Appeler ${esc(prenom(m))}">${icone("telephone")}</a>${boutonWa(lienWa(m.telephone, ""), `Écrire à ${prenom(m)} sur WhatsApp`)}` : ""}</span>
+          </li>`).join("")}</ul>` : etatVide("membres", "Aucun membre ne correspond.")}
       </section>`;
   },
 
   anniversaires() {
-    const avecDate = actifs().filter((m) => m.anniv); const sansDate = actifs().filter((m) => !m.anniv);
-    const prochains = anniversairesAVenir(30); const f = fondationInfo();
+    const avecDate = actifs().filter((m) => m.anniv), sansDate = actifs().filter((m) => !m.anniv).sort(triNom);
+    const prochains = anniversairesAVenir(30), f = fondationInfo();
+    const mois = filtres.anniversaires.mois ?? new Date().getMonth();
     const parMois = MOIS.map((nom, i) => ({ nom, liste: avecDate.filter((m) => m.anniv.startsWith(pad(i + 1))).sort((a, b) => a.anniv.localeCompare(b.anniv)) }));
-    const debut = new Date().getMonth(); const ordre = [...parMois.slice(debut), ...parMois.slice(0, debut)];
-    return `
-      <div class="outils"><h1>Anniversaires</h1>
-        <button class="btn btn-or" data-act="export-ics-anniv">${icone("agenda")} Ajouter les rappels à mon agenda</button>
-        <button class="btn btn-ghost" data-act="aller" data-v="reglages" data-onglet="rappels">${icone("cloche")} Notifications</button></div>
-      <p class="aide" style="margin-top:-.5rem;margin-bottom:1rem">« Ajouter les rappels à mon agenda » crée un fichier à ouvrir sur le téléphone : chaque anniversaire (et celui du mouvement) revient tous les ans avec une alerte à 8 h, même si l'application est fermée.</p>
-      <section class="carte"><h2>Anniversaire du mouvement</h2>
-        ${f ? `<ul class="liste"><li class="ligne"><span class="pastille or">${f.annees}</span><div class="ligne-corps"><p class="ligne-titre">${f.annees} ans — ${dateFr(isoJour(f.p.date))}</p><p class="ligne-sous">${f.p.dans === 0 ? "C'est aujourd'hui !" : dansTexte(f.p.dans)} · ${esc(fondTxt())}</p></div>
-          <span class="ligne-actions"><a class="btn btn-sm btn-wa" href="${lienWaLibre(messageFondation())}" target="_blank" rel="noopener">WhatsApp</a></span></li></ul>` : `<p>Date de fondation non renseignée.</p>`}</section>
-      <section class="carte"><h2>Les 30 prochains jours</h2>${prochains.length ? `<ul class="liste">${prochains.map(ligneAnniv).join("")}</ul>` : `<p class="vide">Aucun anniversaire dans les 30 prochains jours.</p>`}</section>
-      <section class="carte"><h2>Calendrier de l'année</h2>
-        <ol class="annee-apercu" aria-label="Nombre d'anniversaires par mois">${ordre.map((mo) => `<li class="${mo.liste.length ? "plein" : ""}"><span>${MOIS_COURT[MOIS.indexOf(mo.nom)]}</span><b>${mo.liste.length}</b></li>`).join("")}</ol>
-        ${avecDate.length ? "" : `<p class="vide">Aucune date d'anniversaire enregistrée pour l'instant.</p>`}
-        ${ordre.filter((mo) => mo.liste.length).map((mo) => `<p class="mois-titre">${mo.nom[0].toUpperCase() + mo.nom.slice(1)} <small class="aide">· ${pluriel(mo.liste.length, "anniversaire")}</small></p>
-          ${mo.liste.length ? `<ul class="liste">${mo.liste.map((m) => `<li class="ligne"><span class="date-bloc"><b>${Number(m.anniv.slice(3))}</b><small>${MOIS_COURT[Number(m.anniv.slice(0, 2)) - 1]}</small></span><div class="ligne-corps"><p class="ligne-titre">${esc(nomComplet(m))}</p><p class="ligne-sous">${esc(m.fonction || m.statut || "")}</p></div><span class="ligne-actions"><button class="btn btn-sm btn-ghost" data-act="affiche" data-id="${m.id}">Affiche</button>${m.telephone ? `<a class="btn btn-sm btn-wa" href="${lienWa(m.telephone, messageAnniv(m))}" target="_blank" rel="noopener">Envoyer les vœux</a>` : ""}</span></li>`).join("")}</ul>` : ""}`).join("")}
-      </section>
-      ${sansDate.length ? `<section class="carte"><h2>Date d'anniversaire manquante</h2><p class="aide">${peut("membres") ? "Envoyez à chacun un lien « Complète ta fiche » : il remplit lui-même sa date et son lieu de naissance." : "Ces fiches doivent être complétées par un responsable."}</p>
-        <ul class="liste">${sansDate.map((m) => `<li class="ligne">${pastille(m)}<div class="ligne-corps"><p class="ligne-titre">${esc(nomComplet(m))}</p></div>${peut("membres") ? `<span class="ligne-actions"><button class="btn btn-sm" data-act="lien-fiche" data-id="${m.id}">Envoyer le lien</button></span>` : ""}</li>`).join("")}</ul></section>` : ""}`;
+    const max = Math.max(...parMois.map((x) => x.liste.length), 1), du = parMois[mois];
+    return `${tete("Anniversaires", "", `<button class="btn btn-or" data-act="export-ics-anniv">${icone("agenda")} Rappels dans mon agenda</button>${menuPlus("", [itemMenu("cloche", "Notifications sur ce téléphone", "aller", "", 'data-v="reglages" data-onglet="rappels"')])}`)}
+      <p class="sous-page">Le fichier « Rappels » s'ouvre sur le téléphone : une alerte à 8 h, chaque année, même application fermée.</p>
+      <div class="duo"><div class="pile">
+        ${f ? `<section class="carte fete-mouvement"><span class="grand-nombre">${f.annees}<small>ans</small></span><div><h2>Anniversaire du mouvement</h2><p>${majuscule(dateFr(isoJour(f.p.date)))} · <b>${f.p.dans === 0 ? "c'est aujourd'hui !" : dansTexte(f.p.dans)}</b></p><p class="aide">${esc(fondTxt())}</p></div>${boutonWa(lienWaLibre(messageFondation()), "Partager l'anniversaire du mouvement sur WhatsApp")}</section>` : `<section class="carte"><p>Date de fondation non renseignée.</p></section>`}
+        <section class="carte"><h2>Les 30 prochains jours</h2>${prochains.length ? `<ul class="liste compacte">${prochains.map(ligneAnniv).join("")}</ul>` : etatVide("anniversaires", "Aucun anniversaire dans les 30 prochains jours.")}</section>
+      </div><div class="pile">
+        <section class="carte"><h2>Toute l'année</h2><p class="aide">Touchez un mois pour voir ses anniversaires.</p>
+          <div class="annee-mois" role="group" aria-label="Anniversaires par mois">${parMois.map((mo, i) => `<button type="button" data-act="mois-anniv" data-v="${i}" aria-pressed="${i === mois}" aria-label="${majuscule(mo.nom)} : ${pluriel(mo.liste.length, "anniversaire")}"><span>${MOIS_COURT[i]}</span><i aria-hidden="true"><u style="height:${(mo.liste.length / max) * 100}%"></u></i><b>${mo.liste.length}</b></button>`).join("")}</div>
+          <h3 class="mois-titre">${majuscule(du.nom)} <small>${pluriel(du.liste.length, "anniversaire")}</small></h3>
+          ${du.liste.length ? `<ul class="liste compacte">${du.liste.map((m) => `<li class="ligne"><span class="date-bloc"><b>${Number(m.anniv.slice(3))}</b><small>${MOIS_COURT[mois]}</small></span><div class="ligne-corps"><p class="ligne-titre">${esc(nomComplet(m))}</p><p class="ligne-sous">${esc(m.fonction || m.statut || "")}</p></div><span class="ligne-actions"><button class="btn btn-ico" data-act="affiche" data-id="${m.id}" aria-label="Affiche d'anniversaire de ${esc(nomComplet(m))}">${icone("image")}</button></span></li>`).join("")}</ul>` : `<p class="aide">Aucun anniversaire enregistré ce mois-là.</p>`}</section>
+        ${sansDate.length ? `<details class="carte repli"><summary><h2>Dates manquantes</h2><span class="nb">${sansDate.length}</span></summary><p class="aide">${peut("membres") ? "Envoyez à chacun un lien « Complète ta fiche » : il remplit lui-même sa date et son lieu de naissance." : "Ces fiches doivent être complétées par un responsable."}</p>
+          <ul class="liste compacte">${sansDate.map((m) => `<li class="ligne">${pastille(m)}<div class="ligne-corps"><p class="ligne-titre">${esc(nomComplet(m))}</p></div>${peut("membres") ? `<span class="ligne-actions"><button class="btn btn-sm" data-act="lien-fiche" data-id="${m.id}">Envoyer le lien</button></span>` : ""}</li>`).join("")}</ul></details>` : ""}
+      </div></div>`;
   },
 
   agenda() {
-    const iso = isoJour(aujourdhui());
-    const avenir = D.evenements.filter((e) => e.date >= iso).sort(triEvt);
-    const passes = D.evenements.filter((e) => e.date < iso).sort(triEvt).reverse();
+    const F = filtres.agenda, iso = isoJour(aujourdhui());
+    const avenir = D.evenements.filter((e) => e.date >= iso).sort(triEvt), passes = D.evenements.filter((e) => e.date < iso).sort(triEvt).reverse();
     const absents = peut("agenda") ? absentsARecontacter() : null;
-    return `
-      <div class="outils"><h1>Agenda et présences</h1>
-        ${peut("agenda") ? `<button class="btn" data-act="ajout-evt">+ Nouvel événement</button>` : ""}
-        <button class="btn btn-ghost" data-act="export-ics-evt">${icone("agenda")} Exporter vers mon agenda</button></div>
-      <section class="carte"><h2>À venir</h2>${avenir.length ? `<ul class="liste">${avenir.map((e) => ligneEvt(e, true)).join("")}</ul>` : `<p class="vide">Aucun événement à venir.</p>`}</section>
-      <section class="carte"><h2>Passés</h2>
-        ${passes.length ? `<ul class="liste">${(filtres.agenda.passes ? passes : passes.slice(0, 8)).map((e) => ligneEvt(e, true)).join("")}</ul>
-          ${passes.length > 8 && !filtres.agenda.passes ? `<button class="btn btn-ghost btn-sm" data-act="voir-passes">Voir les ${passes.length} événements passés</button>` : ""}` : `<p class="vide">Aucun événement passé.</p>`}</section>
-      ${absents ? `<section class="carte"><h2>À recontacter</h2><p class="aide">Membres absents aux ${absents.n} derniers rassemblements pointés.</p>
-        ${absents.liste.length ? `<ul class="liste">${absents.liste.map((m) => `<li class="ligne">${pastille(m)}<div class="ligne-corps"><p class="ligne-titre">${esc(nomComplet(m))}</p><p class="ligne-sous">Assiduité : ${assiduite(m.id).texte}</p></div>${m.telephone ? `<span class="ligne-actions"><a class="btn btn-sm btn-wa" href="${lienWa(m.telephone, `Bonjour ${prenom(m)}, tu nous as manqué ces derniers temps au ${C().nomCourt}. Comment vas-tu ? Nous prions pour toi. 🙏`)}" target="_blank" rel="noopener">Prendre des nouvelles</a></span>` : ""}</li>`).join("")}</ul>` : `<p class="vide">Tout le monde était là au moins une fois. Gloire à Dieu !</p>`}</section>` : ""}`;
+    const liste = [["avenir", "À venir", avenir.length], ["passes", "Passés", passes.length], ...(absents ? [["absents", "À recontacter", absents.liste.length]] : [])];
+    const ong = choisirOnglet("agenda", liste), LIM = 10;
+    const bloc = (l, tout, act, vide) => l.length ? `${agendaParJour(tout ? l : l.slice(0, LIM), true)}${l.length > LIM && !tout ? `<button class="btn btn-ghost voir-tout" data-act="${act}">Voir les ${l.length} rencontres</button>` : ""}` : vide;
+    const duJour = F.jour ? D.evenements.filter((e) => e.date === F.jour).sort(triEvt) : null;
+    return `${tete("Agenda et présences", "", `${peut("agenda") ? `<button class="btn" data-act="ajout-evt">+ Événement</button>` : ""}${menuPlus("", [itemMenu("agenda", "Exporter vers mon agenda", "export-ics-evt")])}`)}
+      <div class="duo agenda-duo"><div>${calendrierMois(F.mois, F.jour)}</div><div>
+      ${duJour ? `<section class="carte"><div class="section-tete"><h2>${majuscule(dateFr(F.jour))}</h2><button type="button" class="lien" data-act="jour-agenda" data-v="">Tout afficher</button></div><ul class="liste compacte">${duJour.map((e) => ligneEvt(e, true, true)).join("")}</ul></section>`
+        : `${ongletsPage("agenda", ong, liste, "Rencontres")}
+      <section class="carte">${ong === "avenir" ? bloc(avenir, F.tout, "voir-avenir", etatVide("agenda", "Aucune rencontre à venir.", peut("agenda") ? `<button class="btn" data-act="ajout-evt">Programmer une rencontre</button>` : ""))
+        : ong === "passes" ? bloc(passes, F.passes, "voir-passes", etatVide("agenda", "Aucune rencontre passée."))
+        : `<h2>À recontacter</h2><p class="aide">Absents aux ${absents.n} derniers rassemblements pointés.</p>${absents.liste.length ? `<ul class="liste compacte">${absents.liste.map((m) => `<li class="ligne">${pastille(m)}<div class="ligne-corps"><p class="ligne-titre">${esc(nomComplet(m))}</p><p class="ligne-sous">Assiduité : ${assiduite(m.id).texte}</p></div>${m.telephone ? `<span class="ligne-actions">${boutonWa(lienWa(m.telephone, `Bonjour ${prenom(m)}, tu nous as manqué ces derniers temps au ${C().nomCourt}. Comment vas-tu ? Nous prions pour toi. 🙏`), `Prendre des nouvelles de ${prenom(m)} sur WhatsApp`)}</span>` : ""}</li>`).join("")}</ul>` : etatVide("coche", "Tout le monde était là au moins une fois. Gloire à Dieu !")}`}</section>`}
+      </div></div>`;
   },
 
   prieres() {
-    const ouvertes = D.prieres.filter((p) => !p.exaucee); const exaucees = D.prieres.filter((p) => p.exaucee);
+    const ouvertes = D.prieres.filter((p) => !p.exaucee), exaucees = D.prieres.filter((p) => p.exaucee), F = filtres.prieres;
+    const liste = [["cours", "En cours", ouvertes.length], ["exaucees", "Exaucées", exaucees.length]], ong = choisirOnglet("prieres", liste);
     const carte = (p) => {
-      const n = D.priants.filter((x) => x.priere_id === p.id).length;
-      const moi = D.priants.some((x) => x.priere_id === p.id && x.compte === session.user.id);
-      const gerer = p.auteur === session.user.id || peut("contenu");
-      return `<section class="carte priere ${p.exaucee ? "exaucee" : ""}">
-        <p class="ligne-sous">${esc(p.nom_affiche || "Anonyme")} · ${dateCourte(p.cree)}${p.exaucee ? ' · <span class="etiquette or">Exaucée ✓</span>' : ""}</p>
-        <p class="priere-sujet">${esc(p.sujet)}</p>
-        ${p.temoignage ? `<div class="message-apercu"><b>Témoignage :</b> ${esc(p.temoignage)}</div>` : ""}
-        <p style="display:flex;gap:.4rem;flex-wrap:wrap;margin:.6rem 0 0">
-          ${!p.exaucee ? `<button class="btn btn-sm ${moi ? "" : "btn-ghost"}" data-act="je-prie" data-id="${p.id}">🙏 ${moi ? "Je prie" : "Je vais prier"} · ${n}</button>` : `<span class="aide">🙏 ${pluriel(n, "personne a prié", "personnes ont prié")}</span>`}
-          ${gerer && !p.exaucee ? `<button class="btn btn-sm btn-ghost" data-act="exaucee" data-id="${p.id}">Marquer exaucée</button>` : ""}
-          ${gerer ? `<button class="btn btn-sm btn-ghost" data-act="suppr-priere" data-id="${p.id}">Supprimer</button>` : ""}
-        </p></section>`;
+      const n = D.priants.filter((x) => x.priere_id === p.id).length, moi = D.priants.some((x) => x.priere_id === p.id && x.compte === session.user.id), gerer = p.auteur === session.user.id || peut("contenu");
+      return `<article class="carte priere ${p.exaucee ? "exaucee" : ""}"><div class="priere-tete"><p><b>${esc(p.nom_affiche || "Anonyme")}</b><small>${dateCourte(p.cree)}</small></p>${p.exaucee ? '<span class="etiquette or">Exaucée</span>' : ""}${gerer ? menuPlus("sujet de prière", [!p.exaucee && itemMenu("coche", "Marquer exaucée", "exaucee", p.id), itemMenu("supprimer", "Supprimer", "suppr-priere", p.id, 'class="danger"')]) : ""}</div>
+        <p class="priere-sujet">${esc(p.sujet)}</p>${p.temoignage ? `<div class="message-apercu"><b>Témoignage</b>\n${esc(p.temoignage)}</div>` : ""}
+        <div class="priere-pied">${!p.exaucee ? `<button class="btn ${moi ? "" : "btn-ghost"}" data-act="je-prie" data-id="${p.id}" aria-pressed="${moi}">${icone(moi ? "coche" : "prieres")} ${moi ? "Je prie" : "Je vais prier"}</button>` : ""}<span class="aide">${n ? pluriel(n, p.exaucee ? "personne a prié" : "personne prie", p.exaucee ? "personnes ont prié" : "personnes prient") : p.exaucee ? "" : "Soyez le premier à prier"}</span></div></article>`;
     };
-    return `<h1>Mur de prières</h1>
-      <section class="carte"><h2>Déposer un sujet de prière</h2>
-        <form id="form-priere"><label for="pr-sujet">Votre sujet</label><textarea id="pr-sujet" name="sujet" required maxlength="1500" placeholder="Pour quoi voulez-vous que la famille prie ?"></textarea>
-          <label class="case"><input type="checkbox" name="anonyme"> Rester anonyme</label>
-          <p style="margin-top:.8rem"><button class="btn" type="submit">Déposer</button></p></form>
-        <p class="aide">Les sujets sont visibles par tous les membres connectés.</p></section>
-      <h2 style="margin-top:1.2rem">Sujets en cours (${ouvertes.length})</h2>
-      ${ouvertes.length ? ouvertes.map(carte).join("") : `<section class="carte"><p class="vide">Aucun sujet en cours.</p></section>`}
-      ${exaucees.length ? `<h2 style="margin-top:1.2rem">Prières exaucées (${exaucees.length})</h2>${exaucees.map(carte).join("")}` : ""}`;
+    const montre = ong === "cours" ? ouvertes : exaucees;
+    return `${tete("Mur de prières", "Les sujets sont visibles par tous les membres connectés.", `<button class="btn" id="btn-priere" data-act="basculer-priere" aria-expanded="${F.ouvert}" aria-controls="depot-priere">+ Déposer un sujet</button>`)}
+      <section class="carte" id="depot-priere"${F.ouvert ? "" : " hidden"}><form id="form-priere"><label for="pr-sujet">Votre sujet</label><textarea id="pr-sujet" name="sujet" required maxlength="1500" placeholder="Pour quoi voulez-vous que la famille prie ?"></textarea>
+          <label class="case"><input type="checkbox" name="anonyme"> Rester anonyme</label><p class="actions-media"><button class="btn" type="submit">Déposer</button></p></form></section>
+      ${ongletsPage("prieres", ong, liste, "Sujets de prière")}
+      ${montre.length ? `<div class="mur">${montre.map(carte).join("")}</div>` : `<section class="carte">${etatVide("prieres", ong === "cours" ? "Aucun sujet en cours. Confiez le vôtre à la famille." : "Les prières exaucées et leurs témoignages apparaîtront ici.")}</section>`}`;
   },
 
   finances() {
-    const ym = filtres.finances.mois;
-    const montantPaye = id => cotisationPayee(id, ym);
-    const resume = (paye,attendu) => `Payé : ${argent(paye)} · ${attendu===null?"Éligibilité à confirmer":attendu===0?"Aucun montant exigible":`Reste : ${argent(Math.max(0,attendu-paye))}`}`;
-    const annee = ym.slice(0, 4);
-    const duMois = D.operations.filter(o => String(o.date).slice(0, 7) === ym);
+    const F = filtres.finances, ym = F.mois, annee = ym.slice(0, 4), moisIdx = Number(ym.slice(5)) - 1;
+    const duMois = D.operations.filter(o => String(o.date).slice(0, 7) === ym).sort((a, b) => String(b.date).localeCompare(String(a.date)));
     const deLAnnee = D.operations.filter(o => String(o.date).startsWith(annee));
-    const cotis = actifs().sort(triNom).map(m => ({ m, paye: montantPaye(m.id), attendu:cotisationAttendue(m,ym) }));
-    const eligibles=cotis.filter(c=>c.attendu>0); const payes=eligibles.filter(c=>c.paye>=c.attendu).length; const aConfirmer=cotis.filter(c=>c.attendu===null).length;
+    const cotis = actifs().sort(triNom).map(m => ({ m, paye: cotisationPayee(m.id, ym), attendu: cotisationAttendue(m, ym) }));
+    const eligibles = cotis.filter(c => c.attendu > 0), aJour = eligibles.filter(c => c.paye >= c.attendu), aConfirmer = cotis.filter(c => c.attendu === null);
+    const groupes = [["relancer", "À régler", eligibles.filter(c => c.paye < c.attendu)], ["ajour", "À jour", aJour], ["confirmer", "À confirmer", aConfirmer], ["non", "Non exigibles", cotis.filter(c => c.attendu === 0)]];
+    const groupe = groupes.find(([k, , l]) => k === F.groupe && l.length) || groupes.find(([, , l]) => l.length) || groupes[0];
     const devises = [...new Set(["XOF", ...D.operations.map(deviseOperation).filter(Boolean)])];
-    const parCat = (operations) => Object.entries(operations.reduce((acc, o) => {
-      const cle = `${o.sens === "entree" ? "＋" : "－"} ${o.categorie}`;
-      acc[cle] = (acc[cle] || 0) + Number(o.montant);
-      return acc;
-    }, {})).sort((a, b) => b[1] - a[1]);
-    return `
-      <div class="outils"><h1>Finances</h1>
-        <input type="month" id="fin-mois" value="${esc(ym)}" aria-label="Mois">
-        <button class="btn" data-act="ajout-op" data-v="entree">+ Entrée</button>
-        <button class="btn btn-sortie" data-act="ajout-op" data-v="sortie">− Dépense</button>
-        <details class="menu-actions"><summary class="btn btn-ghost">Plus d'actions</summary><div class="menu-liste"><button type="button" data-act="export-ops">Exporter ${annee} (CSV)</button><button type="button" data-act="journal-ops">Journal des opérations</button></div></details></div>
-      <p class="aide" style="margin-top:-.5rem;margin-bottom:1rem">Seuls le Leader et la SG / TG saisissent, modifient ou suppriment une opération. Chaque action est gardée au journal avec son auteur.</p>
-      <section class="carte"><h2>Cotisations de ${moisFr(ym)}</h2>
-        <p class="aide">${payes} sur ${eligibles.length} membres exigibles à jour · ${aConfirmer} à confirmer · ${cotis.length-eligibles.length-aConfirmer} non exigibles</p>
-        <ul class="liste">${cotis.map(({ m, paye, attendu }) => `<li class="ligne">${pastille(m, paye ? "" : "gris")}
-          <div class="ligne-corps"><p class="ligne-titre">${esc(nomComplet(m))}</p><p class="ligne-sous">
-            ${paye > 0 && paye < attendu ? `<span class="etiquette or">Partiel : ${argent(paye)}</span> ` : ""}
-            ${resume(paye,attendu)}</p></div>
-          <span class="ligne-actions">${attendu>0?`<button class="btn btn-sm" data-act="ajout-cotis" data-id="${m.id}">Enregistrer</button>`:""}
-            <button class="btn btn-sm btn-ghost" data-act="historique-cotis" data-id="${m.id}">Historique</button>
-            ${attendu>0 && paye < attendu && m.telephone ? `<a class="btn btn-sm btn-wa" href="${lienWa(m.telephone, messageCotisation(m, ym))}" target="_blank" rel="noopener">Relancer</a>` : ""}</span></li>`).join("")}</ul>
-      </section>
-      ${devises.map(devise => {
-        const mois = duMois.filter(o => deviseOperation(o) === devise);
-        const annuel = deLAnnee.filter(o => deviseOperation(o) === devise);
-        const caisse = D.operations.filter(o => deviseOperation(o) === devise);
-        const fmt = montant => argent(montant, devise);
-        return `<section class="carte"><h2>Bilan ${libelleDevise(devise)}</h2><div class="grille">
-          <div class="stat"><b class="vert">${fmt(sommeOps(mois, "entree"))}</b><span>Entrées en ${moisFr(ym)}</span></div>
-          <div class="stat"><b class="rouge-t">${fmt(sommeOps(mois, "sortie"))}</b><span>Dépenses en ${moisFr(ym)}</span></div>
-          <div class="stat"><b>${fmt(sommeOps(mois, "entree") - sommeOps(mois, "sortie"))}</b><span>Solde du mois</span></div>
-          <div class="stat"><b>${fmt(sommeOps(caisse, "entree") - sommeOps(caisse, "sortie"))}</b><span>Caisse depuis le début</span></div>
-        </div><details><summary>Détail annuel ${annee}</summary>${barres(parCat(annuel), fmt)}
-          <p class="aide">Entrées ${fmt(sommeOps(annuel, "entree"))} · Dépenses ${fmt(sommeOps(annuel, "sortie"))}</p></details></section>`;
-      }).join("")}
-      ${D.operations.some(o => !deviseOperation(o)) ? `<p class="aide">Les opérations sans devise sont exclues des bilans. Ouvrez l’opération pour confirmer sa devise.</p>` : ""}
-      ${aidesDirection()}
-      <section class="carte"><h2>Opérations de ${moisFr(ym)}</h2>${duMois.length ? `<ul class="liste">${duMois.map((o) => ligneOp(o)).join("")}</ul>` : `<p class="vide">Aucune opération ce mois-ci.</p>`}</section>`;
+    const parCat = (ops, sens) => Object.entries(ops.filter(o => o.sens === sens).reduce((acc, o) => { acc[o.categorie] = (acc[o.categorie] || 0) + Number(o.montant); return acc; }, {}));
+    const demandes = D.demandes_assistance.length;
+    const liste = [["bilan", "Bilan"], ["cotisations", "Cotisations"], ["operations", "Opérations", duMois.length], ["assistance", "Assistance", demandes || null]], ong = choisirOnglet("finances", liste);
+    const ligneCotis = ({ m, paye, attendu }) => `<li class="ligne">${pastille(m, paye ? "" : "gris")}<div class="ligne-corps"><p class="ligne-titre">${esc(nomComplet(m))}</p><p class="ligne-sous">${paye > 0 && paye < attendu ? `<span class="etiquette or">Partiel : ${argent(paye)}</span> Reste ${argent(attendu - paye)}` : attendu > 0 ? (paye >= attendu ? `Payé : ${argent(paye)}` : `${argent(attendu)} dus`) : `${paye ? `Payé : ${argent(paye)} · ` : ""}${attendu === null ? "Date de validation à renseigner" : "Aucun montant exigible"}`}</p></div>
+      <span class="ligne-actions">${attendu > 0 && paye < attendu ? `<button class="btn btn-sm" data-act="ajout-cotis" data-id="${m.id}">Enregistrer</button>${menuPlus(nomComplet(m), [m.telephone && itemWa("Relancer sur WhatsApp", lienWa(m.telephone, messageCotisation(m, ym))), itemMenu("agenda", "Historique", "historique-cotis", m.id)])}` : `<button class="btn btn-sm btn-ghost" data-act="historique-cotis" data-id="${m.id}">Historique</button>`}</span></li>`;
+    return `${tete("Finances", "", `<button class="btn" data-act="ajout-op" data-v="entree">+ Entrée</button><button class="btn btn-sortie" data-act="ajout-op" data-v="sortie">− Dépense</button>${menuPlus("", [itemMenu("telecharger", `Exporter ${annee} (CSV)`, "export-ops"), itemMenu("agenda", "Journal des opérations", "journal-ops")])}`)}
+      <div class="mois-choix"><button type="button" class="btn btn-ghost btn-ico" data-act="mois-fin" data-v="-1" aria-label="Mois précédent">${icone("retour")}</button><input type="month" id="fin-mois" value="${esc(ym)}" aria-label="Mois"><button type="button" class="btn btn-ghost btn-ico" data-act="mois-fin" data-v="1" aria-label="Mois suivant">${icone("suite")}</button></div>
+      ${ongletsPage("finances", ong, liste, "Parties des finances")}
+      ${pagePartie("bilan", ong, `${devises.map(devise => {
+        const ops = l => l.filter(o => deviseOperation(o) === devise), mois = ops(duMois), annuel = ops(deLAnnee), caisse = ops(D.operations), fmt = v => argent(v, devise);
+        const e = sommeOps(mois, "entree"), s = sommeOps(mois, "sortie"), serie = sens => MOIS.map((_, i) => sommeOps(annuel.filter(o => String(o.date).slice(5, 7) === pad(i + 1)), sens));
+        return `<section class="carte bilan-devise"><h2>Bilan ${libelleDevise(devise)}</h2>
+          <div class="synthese"><div class="synthese-solde"><span>Solde de ${moisFr(ym)}</span><b class="${e - s < 0 ? "rouge-t" : ""}">${e - s < 0 ? "−" : ""}${fmt(Math.abs(e - s))}</b></div>
+            <dl><div class="s-entree"><dt>Entrées</dt><dd>${fmt(e)}</dd></div><div class="s-sortie"><dt>Dépenses</dt><dd>${fmt(s)}</dd></div><div><dt>Caisse depuis le début</dt><dd>${fmt(sommeOps(caisse, "entree") - sommeOps(caisse, "sortie"))}</dd></div></dl></div>
+          ${annuel.length ? `<div class="grille-2 bilan-graphes">${graphDouble({ titre: `Entrées et dépenses par mois, ${annee}`, entrees: serie("entree"), sorties: serie("sortie"), actif: moisIdx, fmt })}
+            <div class="repartition"><h3>D'où vient l'argent en ${annee}</h3>${barres(parCat(annuel, "entree"), fmt, "entree")}<h3>À quoi il sert</h3>${barres(parCat(annuel, "sortie"), fmt, "sortie")}</div></div>` : `<p class="aide">Aucune opération en ${annee}. Le graphique apparaîtra dès la première saisie.</p>`}</section>`;
+      }).join("")}${D.operations.some(o => !deviseOperation(o)) ? `<p class="aide">Les opérations sans devise sont exclues des bilans. Ouvrez l’opération pour confirmer sa devise.</p>` : ""}`)}
+      ${pagePartie("cotisations", ong, `<section class="carte"><h2>Cotisations de ${moisFr(ym)}</h2>
+        ${eligibles.length ? jauge(aJour.length, eligibles.length) : ""}<p class="aide">${aJour.length} sur ${eligibles.length} membres exigibles à jour · ${aConfirmer.length} à confirmer · ${groupes[3][2].length} non exigibles</p>
+        <div class="puces" role="group" aria-label="Filtrer les cotisations">${groupes.map(([k, l, g]) => `<button type="button" data-act="groupe-cotis" data-v="${k}" aria-pressed="${k === groupe[0]}"${g.length ? "" : " disabled"}>${l} <span class="nb">${g.length}</span></button>`).join("")}</div>
+        <ul class="liste compacte">${groupe[2].map(ligneCotis).join("")}</ul></section>`)}
+      ${pagePartie("operations", ong, `<section class="carte"><h2>Opérations de ${moisFr(ym)}</h2>${duMois.length ? `<ul class="liste compacte">${duMois.map((o) => ligneOp(o)).join("")}</ul>` : etatVide("finances", "Aucune opération ce mois-ci.")}<p class="aide">Seuls le Leader et la SG / TG saisissent, modifient ou suppriment une opération. Chaque action est gardée au journal avec son auteur.</p></section>`)}
+      ${pagePartie("assistance", ong, aidesDirection())}`;
   },
 
   espace() { return vueEspace(); },
 
   bibliotheque() {
-    const F = filtres.biblio; const q = norm(F.q);
+    const F = filtres.biblio, q = norm(F.q);
     const liste = D.ressources.filter((r) => !F.type || r.type === F.type).filter((r) => !q || norm([r.titre, r.auteur, r.categorie, r.description, r.fichier_nom].join(" ")).includes(q));
-    const ico = { Enseignement: "✝", Livre: "📖", Document: "📄", Audio: "🎧", Vidéo: "🎬", Image: "🖼", Lien: "🔗", Chant: "🎵" };
-    return `
-      <div class="outils"><h1>Bibliothèque</h1>
-        <input type="search" id="r-q" placeholder="Rechercher une ressource…" value="${esc(F.q)}" aria-label="Rechercher">
-        <select id="r-type" aria-label="Type"><option value="">Tous les types</option>${TYPES_RES.map((t) => `<option ${t === F.type ? "selected" : ""}>${t}</option>`).join("")}</select>
-        ${peut("contenu") ? `<button class="btn" data-act="ajout-res">+ Nouvelle ressource</button>` : ""}</div>
-      <p class="aide" style="margin-top:-.5rem;margin-bottom:1rem">Enseignements, livres, audios et vidéos du mouvement. Importez vos fichiers MP3, MP4, WebM, MOV, PDF ou EPUB (50 Mo maximum par fichier) ou ajoutez un lien externe. Les fichiers restent réservés aux comptes validés.</p>
-      <section class="carte">${liste.length ? `<ul class="liste">${liste.map((r) => `
-        <li class="ligne"><span class="pastille or">${ico[r.type] || "•"}</span>
-          <div class="ligne-corps"><p class="ligne-titre">${esc(r.titre)}</p>
-            <p class="ligne-sous">${[`<span class="etiquette or">${esc(r.type)}</span>`, r.auteur && esc(r.auteur), r.categorie && esc(r.categorie), r.fichier && `<span class="etiquette">Fichier local · ${esc(formatTaille(r.fichier_taille))}</span>`].filter(Boolean).join(" · ")}</p>
-            ${r.description ? `<p class="ligne-sous">${esc(r.description)}</p>` : ""}</div>
-          <span class="ligne-actions">
-            ${r.fichier || r.lien ? `<button class="btn btn-sm" data-act="lire" data-id="${r.id}">${r.fichier || lecteur(r.lien) ? "▶ Lire / télécharger" : "Ouvrir"}</button>` : ""}
-            <button class="btn btn-sm btn-wa" data-act="wa-res" data-id="${r.id}" aria-label="Partager sur WhatsApp">WhatsApp</button>
-            ${peut("contenu") ? `<button class="btn btn-sm" data-act="edit-res" data-id="${r.id}">Modifier</button>` : ""}
-          </span></li>`).join("")}</ul>` : `<p class="vide">Aucune ressource${q || F.type ? " ne correspond" : " pour le moment"}.</p>`}</section>`;
+    const types = [...new Set([...TYPES_RES, ...D.ressources.map((r) => r.type)])].map((t) => [t, D.ressources.filter((r) => r.type === t).length]).filter(([t, n]) => n || t === F.type);
+    const ico = { Enseignement: "bibliotheque", Livre: "bibliotheque", Document: "document", PDF: "document", Audio: "audio", Vidéo: "video", Image: "image", Lien: "lien", Chant: "audio" };
+    return `${tete("Bibliothèque", "Enseignements, livres, audios et vidéos, réservés aux comptes validés.", peut("contenu") ? `<button class="btn" data-act="ajout-res">+ Nouvelle ressource</button>` : "")}
+      <div class="recherche"><input type="search" id="r-q" placeholder="Titre, auteur, thème…" value="${esc(F.q)}" aria-label="Rechercher une ressource"></div>
+      ${types.length > 1 ? `<div class="puces" role="group" aria-label="Type de ressource"><button type="button" data-act="type-biblio" data-v="" aria-pressed="${!F.type}">Tout <span class="nb">${D.ressources.length}</span></button>${types.map(([t, n]) => `<button type="button" data-act="type-biblio" data-v="${esc(t)}" aria-pressed="${t === F.type}">${esc(t)} <span class="nb">${n}</span></button>`).join("")}</div>` : ""}
+      ${liste.length ? `<ul class="ressources">${liste.map((r) => `<li class="carte ressource"><span class="tuile-ico">${icone(ico[r.type] || "document")}</span>
+          <div class="ligne-corps"><p class="sur-titre">${esc(r.type || "Ressource")}</p><p class="ligne-titre">${esc(r.titre)}</p><p class="ligne-sous">${[r.auteur && esc(r.auteur), r.categorie && r.categorie !== r.type && esc(r.categorie), r.fichier && esc(formatTaille(r.fichier_taille))].filter(Boolean).join(" · ")}</p>${r.description ? `<p class="ressource-texte">${esc(r.description)}</p>` : ""}</div>
+          ${menuPlus(r.titre, [itemMenu("partager", "Partager sur WhatsApp", "wa-res", r.id), peut("contenu") && itemMenu("modifier", "Modifier", "edit-res", r.id)])}
+          ${r.fichier || r.lien ? `<button class="btn btn-ghost" data-act="lire" data-id="${r.id}">${r.fichier || lecteur(r.lien) ? `${icone("lire")} Lire / télécharger` : `${icone("lien")} Ouvrir`}</button>` : ""}</li>`).join("")}</ul>`
+        : `<section class="carte">${etatVide("bibliotheque", q || F.type ? "Aucune ressource ne correspond à cette recherche." : "La bibliothèque est encore vide.", !q && !F.type && peut("contenu") ? `<button class="btn" data-act="ajout-res">Ajouter la première ressource</button>` : "")}</section>`}`;
   },
 
   programmes() {
-    const mon = profil.membre_id;
-    const aujourd = isoJour(aujourdhui());
-    return `
-      <div class="outils"><h1>Programmes</h1>${peut("contenu") ? `<button class="btn" data-act="ajout-prog">+ Nouveau programme</button>` : ""}</div>
-      <p class="aide" style="margin-top:-.5rem;margin-bottom:1rem">Soldiers Academy, ALPHA 12, Love School, IN FIRE… Suivez les inscriptions et la progression de chacun.</p>
-      ${D.programmes.map((p) => {
-        const ins = D.inscriptions.filter((i) => i.programme_id === p.id);
-        const moi = mon && ins.find((i) => i.membre_id === mon);
+    const mon = profil.membre_id, auj = isoJour(aujourdhui()), jours = (a, b) => Math.round((parseISO(b) - parseISO(a)) / 864e5);
+    return `${tete("Programmes", "Les parcours du mouvement, leurs séances et la progression de chacun.", peut("contenu") ? `<button class="btn" data-act="ajout-prog">+ Programme</button>` : "")}
+      ${D.programmes.length ? `<div class="programmes">${D.programmes.map((p) => {
+        const ins = D.inscriptions.filter((i) => i.programme_id === p.id), moi = mon && ins.find((i) => i.membre_id === mon);
         const moy = ins.length ? Math.round(ins.reduce((s, i) => s + (i.progression || 0), 0) / ins.length) : 0;
-        const seances = D.evenements.filter(e => e.programme_id === p.id).sort(triEvt);
-        const prochaines = seances.filter(e => e.date >= aujourd);
-        const pointages = seances.filter(e => nbPresents(e.id));
-        const presences = pointages.filter(e => D.presences.some(a => a.evenement_id === e.id && a.membre_id === mon)).length;
-        const estAlpha12 = /\b(?:alpha|aleph)\s*12\b/i.test(String(p.nom||""));
+        const seances = D.evenements.filter(e => e.programme_id === p.id).sort(triEvt), prochaines = seances.filter(e => e.date >= auj);
+        const pointages = seances.filter(e => nbPresents(e.id)), presences = pointages.filter(e => D.presences.some(a => a.evenement_id === e.id && a.membre_id === mon)).length;
         const nom = /^al(pha|eph)\s*12$/i.test(p.nom.trim()) ? "ALPHA 12" : p.nom;
-        return `<section class="carte">${estAlpha12 ? '<img class="alpha12-programme-logo" src="alpha-12-logo-2027.png" width="96" height="96" alt="Logo officiel ALPHA 12" loading="lazy">' : ""}<h2>${esc(nom)} ${p.actif === false ? '<span class="etiquette">terminé</span>' : ""}</h2>
+        const fini = p.actif === false || (p.fin && p.fin < auj), encours = !fini && p.debut && p.debut <= auj;
+        const etat = fini ? ["gris", "Terminé"] : encours ? ["mission", p.fin ? `Jour ${jours(p.debut, auj) + 1} sur ${jours(p.debut, p.fin) + 1}` : "En cours"] : p.debut ? ["or", `Commence ${dansTexte(jours(auj, p.debut))}`] : null;
+        return `<section class="carte programme"><div class="programme-tete">${estAlpha12(p.nom) ? '<img class="alpha12-programme-logo" src="alpha-12-logo-2027.png" width="64" height="64" alt="Logo officiel ALPHA 12" loading="lazy">' : `<span class="tuile-ico grande">${icone("programmes")}</span>`}<div><h2>${esc(nom)}</h2>${etat ? `<span class="etiquette ${etat[0]}">${etat[1]}</span>` : ""}</div>${menuPlus(nom, [itemMenu("partager", "Partager sur WhatsApp", "wa-prog", p.id), peut("contenu") && itemMenu("modifier", "Modifier", "edit-prog", p.id)])}</div>
           ${p.description ? `<p>${esc(p.description)}</p>` : ""}
-          <p class="ligne-sous">${[p.debut && `Du ${dateCourte(p.debut)}`, p.fin && `au ${dateCourte(p.fin)}`, p.responsable && `Responsable : ${esc(p.responsable)}`].filter(Boolean).join(" ")}</p>
-          <p class="ligne-sous">${!peut("contenu") ? "" : `${pluriel(ins.length, "inscrit")}${ins.length ? ` · progression moyenne ${moy} %` : ""}`}</p>
-          ${moi ? `<p><span class="etiquette or">Vous êtes inscrit·e : ${esc(moi.statut)} · ${moi.progression || 0} %</span></p><div class="barre"><i style="width:${moi.progression || 0}%"></i></div>` : ""}
-          ${moi && pointages.length ? `<p class="aide">Vos présences : ${presences} / ${pointages.length} séances pointées.</p>` : ""}
-          ${peut("contenu") && pointages.length ? `<p class="aide">${pluriel(pointages.length, "séance pointée")}</p>` : ""}
-          <h3>Prochaines séances</h3>
-          ${prochaines.length ? `<ul class="liste">${prochaines.map(e => ligneEvt(e)).join("")}</ul>` : '<p class="aide">Date communiquée bientôt.</p>'}
-          <p style="display:flex;gap:.4rem;flex-wrap:wrap;margin-top:.6rem">
-            ${peut("contenu") ? `<button class="btn btn-sm" data-act="inscrits" data-id="${p.id}">Inscriptions et suivi</button><button class="btn btn-sm btn-ghost" data-act="edit-prog" data-id="${p.id}">Modifier</button>` : ""}
-            <button class="btn btn-sm btn-wa" data-act="wa-prog" data-id="${p.id}">Partager</button></p></section>`;
-      }).join("") || `<section class="carte"><p class="vide">Aucun programme.</p></section>`}`;
+          ${p.debut || p.responsable ? `<p class="ligne-sous">${[p.debut && `${p.fin ? "Du" : "Dès le"} ${dateCourte(p.debut)}${p.fin ? ` au ${dateCourte(p.fin)}` : ""}`, p.responsable && `Responsable : ${esc(p.responsable)}`].filter(Boolean).join(" · ")}</p>` : ""}
+          ${encours && p.fin ? `<div class="barre" aria-hidden="true"><i style="width:${Math.round((jours(p.debut, auj) + 1) / (jours(p.debut, p.fin) + 1) * 100)}%"></i></div>` : ""}
+          ${moi ? `<div class="mon-suivi"><p><b>Ma progression</b> ${moi.progression || 0} % · ${esc(moi.statut)}</p><div class="barre" aria-hidden="true"><i style="width:${moi.progression || 0}%"></i></div>${pointages.length ? `<p class="aide">Vos présences : ${presences} / ${pointages.length} séances pointées.</p>` : ""}</div>` : ""}
+          <h3>Prochaines séances</h3>${prochaines.length ? `<ul class="liste compacte">${prochaines.slice(0, 2).map(e => ligneEvt(e)).join("")}</ul>${prochaines.length > 2 ? `<details><summary>Voir les ${prochaines.length - 2} autres</summary><ul class="liste compacte">${prochaines.slice(2).map(e => ligneEvt(e)).join("")}</ul></details>` : ""}` : '<p class="aide">Date communiquée bientôt.</p>'}
+          ${peut("contenu") ? `<div class="programme-pied"><button class="btn btn-ghost" data-act="inscrits" data-id="${p.id}">Inscriptions et suivi</button><span class="aide">${pluriel(ins.length, "inscrit")}${ins.length ? ` · ${moy} % en moyenne` : ""}</span></div>` : ""}</section>`;
+      }).join("")}</div>` : `<section class="carte">${etatVide("programmes", "Aucun programme pour le moment.", peut("contenu") ? `<button class="btn" data-act="ajout-prog">Créer le premier programme</button>` : "")}</section>`}`;
   },
 
   annonces() {
     const liste = [...D.annonces].sort((a, b) => (b.epingle - a.epingle) || (b.date || "").localeCompare(a.date || ""));
-    return `
-      <div class="outils"><h1>Annonces</h1>${peut("contenu") ? `<button class="btn" data-act="ajout-ann">+ Nouvelle annonce</button>` : ""}</div>
-      ${liste.length ? liste.map((a) => `<section class="carte"><h2 class="titre-ico">${a.epingle ? icone("epingle") + " " : ""}${esc(a.titre)}</h2><p class="aide">${dateFr(a.date)}</p>
-        <div class="message-apercu">${esc(a.texte)}</div>
-        <p style="display:flex;gap:.5rem;flex-wrap:wrap;margin-top:.8rem">
-          <a class="btn btn-wa btn-sm" href="${lienWaLibre(texteAnnonce(a))}" target="_blank" rel="noopener">Diffuser sur WhatsApp</a>
-          <button class="btn btn-ghost btn-sm" data-act="partager-ann" data-id="${a.id}">Partager</button>
-          ${peut("contenu") ? `<button class="btn btn-sm" data-act="edit-ann" data-id="${a.id}">Modifier</button>` : ""}</p></section>`).join("")
-        : `<section class="carte"><p class="vide">Aucune annonce pour le moment.</p></section>`}`;
+    return `${tete("Annonces", "", peut("contenu") ? `<button class="btn" data-act="ajout-ann">+ Annonce</button>` : "")}
+      ${liste.length ? `<div class="mur">${liste.map((a) => `<article class="carte annonce${a.epingle ? " epinglee" : ""}"><div class="priere-tete"><div><p class="sur-titre">${a.epingle ? `${icone("epingle")} Épinglée · ` : ""}${a.date ? dateCourte(a.date) : ""}</p><h2>${esc(a.titre)}</h2></div>${menuPlus(a.titre, [itemMenu("partager", "Partager autrement", "partager-ann", a.id), peut("contenu") && itemMenu("modifier", "Modifier", "edit-ann", a.id)])}</div>
+        <p class="annonce-texte">${esc(a.texte)}</p><a class="btn btn-wa contour" href="${lienWaLibre(texteAnnonce(a))}" target="_blank" rel="noopener">Diffuser sur WhatsApp</a></article>`).join("")}</div>`
+        : `<section class="carte">${etatVide("annonces", "Aucune annonce pour le moment.", peut("contenu") ? `<button class="btn" data-act="ajout-ann">Rédiger une annonce</button>` : "")}</section>`}`;
   },
 
   organisation() {
-    const bloc = (type, titre) => `<section class="carte"><h2>${titre}</h2>
-      ${peut("admin") ? `<p><button class="btn btn-sm" data-act="ajout-struct" data-v="${type}">+ Ajouter</button></p>` : ""}
-      <ul class="liste">${structuresDe(type).map((s) => { const r = membre(s.responsable_id); const n = membresDe(s).length; return `<li class="ligne">
-        <span class="pastille ${type === "pole" ? "or" : ""}">${esc(s.code || "•")}</span>
-        <div class="ligne-corps"><p class="ligne-titre">${esc(s.nom)}</p><p class="ligne-sous">${pluriel(n, "membre")}${r ? ` · Responsable : ${esc(nomComplet(r))}` : " · Responsable à désigner"}</p>${s.description ? `<p class="ligne-sous">${esc(s.description)}</p>` : ""}</div>
-        <span class="ligne-actions"><button class="btn btn-sm btn-ghost" data-act="voir-struct" data-id="${s.id}">Membres</button>${peut("admin") ? `<button class="btn btn-sm" data-act="edit-struct" data-id="${s.id}">Modifier</button>` : ""}</span></li>`; }).join("")}</ul></section>`;
-    const a = actifs(); const compte = (f) => Object.entries(a.reduce((acc, m) => { const k = f(m) || "Non renseigné"; acc[k] = (acc[k] || 0) + 1; return acc; }, {})).sort((x, y) => y[1] - x[1]);
-    const adh = compte((m) => m.adhesion ? m.adhesion.slice(0, 4) : "").sort((x, y) => x[0].localeCompare(y[0]));
-    const pointes = evenementsPointes();
-    const moyenne = pointes.length ? Math.round(pointes.reduce((s, e) => s + nbPresents(e.id), 0) / pointes.length) : 0;
-    const complet = a.filter((m) => m.anniv && m.annee && m.lieu_naissance).length;
-    return `<h1>Organisation et statistiques</h1>
-      <div class="grille" style="margin-bottom:1rem">
-        <div class="carte stat"><b>${a.length}</b><span>${actifs().length > 1 ? "membres actifs" : "membre actif"}</span></div>
-        <div class="carte stat"><b>${structuresDe("implantation").length}</b><span>implantations</span></div>
-        <div class="carte stat"><b>${moyenne}</b><span>présents en moyenne par rassemblement</span></div>
-        ${peut("membres") ? `<div class="carte stat"><b>${a.length ? Math.round((complet / a.length) * 100) : 0} %</b><span>fiches complètes (date, année, lieu)</span></div>` : ""}
-      </div>
-      ${bloc("pole", "Les pôles")}${bloc("implantation", "Les implantations")}
-      <div class="grille-2" style="margin-top:1rem">
-        <section class="carte"><h2>Membres par implantation</h2>${barres(compte((m) => m.implantation))}</section>
-        <section class="carte"><h2>Membres par pôle</h2>${barres(compte((m) => m.pole))}</section>
-        ${peut("membres") ? `<section class="carte"><h2>Hommes et femmes</h2>${barres(compte((m) => m.sexe))}</section>` : ""}
-        <section class="carte"><h2>Statuts</h2>${barres(compte((m) => m.statut))}</section>
-        ${peut("membres") ? `<section class="carte"><h2>Entrées dans le mouvement</h2>${barres(adh)}</section>` : ""}
-        <section class="carte"><h2>Présences aux derniers rassemblements</h2>${barres(pointes.slice(0, 8).map((e) => [`${dateCourte(e.date)} · ${e.titre}`, nbPresents(e.id) + (e.visiteurs || 0)]))}</section>
-      </div>`;
+    const a = actifs(), compte = (f) => Object.entries(a.reduce((acc, m) => { const k = f(m) || "Non renseigné"; acc[k] = (acc[k] || 0) + 1; return acc; }, {}));
+    const pointes = evenementsPointes(), moyenne = pointes.length ? Math.round(pointes.reduce((s, e) => s + nbPresents(e.id), 0) / pointes.length) : 0;
+    const complet = a.length ? Math.round(a.filter((m) => m.anniv && m.annee && m.lieu_naissance).length / a.length * 100) : 0;
+    const bloc = (type, titre) => { const l = structuresDe(type); return `<div class="section-tete"><h2>${titre} <span class="nb">${l.length}</span></h2>${peut("admin") ? `<button class="btn btn-ghost" data-act="ajout-struct" data-v="${type}">+ Ajouter</button>` : ""}</div>
+      ${l.length ? `<ul class="poles">${l.map((s) => { const r = membre(s.responsable_id), mb = membresDe(s).sort(triNom); return `<li class="carte pole"><span class="pole-code${type === "pole" ? " or" : ""}">${esc(s.code || "•")}</span><div class="ligne-corps"><p class="ligne-titre">${esc(s.nom)}</p><p class="ligne-sous">${r ? `Responsable : ${esc(nomComplet(r))}` : "Responsable à désigner"}</p>${s.description ? `<p class="ligne-sous">${esc(s.description)}</p>` : ""}</div>${peut("admin") ? `<button class="btn btn-ghost btn-ico" data-act="edit-struct" data-id="${s.id}" aria-label="Modifier ${esc(s.nom)}">${icone("modifier")}</button>` : ""}
+        <button type="button" class="pole-membres" data-act="voir-struct" data-id="${s.id}"${mb.length ? "" : " disabled"}>${mb.length ? `<span class="pile-avatars" aria-hidden="true">${mb.slice(0, 4).map((m) => pastille(m)).join("")}</span>` : ""}<span>${mb.length ? pluriel(mb.length, "membre") : "Aucun membre rattaché"}</span>${mb.length ? icone("suite", "ico chevron") : ""}</button></li>`; }).join("")}</ul>` : `<section class="carte"><p class="aide">Rien d'enregistré pour l'instant.</p></section>`}`; };
+    const der = pointes.slice(0, 8).reverse(), entrees = compte((m) => m.adhesion ? m.adhesion.slice(0, 4) : "").filter(([k]) => k !== "Non renseigné").sort((x, y) => x[0].localeCompare(y[0]));
+    const g = (titre, html) => `<section class="carte"><h2>${titre}</h2>${html}</section>`;
+    const liste = [["structure", "Pôles et implantations"], ["stats", "Statistiques"]], ong = choisirOnglet("organisation", liste);
+    return `${tete("Organisation")}
+      <div class="reperes-page"><div class="repere-page"><b>${a.length}</b><span>${a.length > 1 ? "membres actifs" : "membre actif"}</span></div><div class="repere-page"><b>${structuresDe("implantation").length}</b><span>implantations</span></div><div class="repere-page"><b>${moyenne || "–"}</b><span>présents en moyenne</span></div>${peut("membres") ? `<div class="repere-page"><b>${complet} %</b><span>fiches complètes</span></div>` : ""}</div>
+      ${ongletsPage("organisation", ong, liste, "Parties de l'organisation")}
+      ${ong === "structure" ? `${bloc("pole", "Les pôles")}${bloc("implantation", "Les implantations")}` : `<div class="grille-2">
+        ${g("Membres par implantation", barres(compte((m) => m.implantation)))}${g("Membres par pôle", barres(compte((m) => m.pole)))}${g("Statuts", barres(compte((m) => m.statut)))}
+        ${peut("membres") ? g("Hommes et femmes", parts(compte((m) => m.sexe))) : ""}
+        ${g("Présences aux derniers rassemblements", der.length ? graphColonnes({ titre: "Présents et visiteurs", valeurs: der.map((e) => nbPresents(e.id) + (e.visiteurs || 0)), axe: der.map((e) => { const d = parseISO(e.date); return `${d.getDate()}/${d.getMonth() + 1}`; }), noms: der.map((e) => `${dateCourte(e.date)}, ${e.titre}`), fmt: String, invite: "Touchez une colonne pour lire la rencontre." }) : etatVide("agenda", "Pointez une rencontre pour voir la courbe des présences."))}
+        ${peut("membres") ? g("Entrées dans le mouvement", entrees.length ? graphColonnes({ titre: "Nouveaux membres par année", valeurs: entrees.map((e) => e[1]), axe: entrees.map((e) => e[0]), noms: entrees.map((e) => e[0]), fmt: (v) => pluriel(v, "membre"), invite: "Touchez une année pour lire sa valeur." }) : etatVide("membres", "Renseignez les dates d'entrée sur les fiches pour voir cette évolution.")) : ""}</div>`}`;
   },
 
   carte() {
     const m = membre(profil.membre_id);
-    return `<h1>Ma carte de membre</h1>
-      ${m ? `<section class="carte" style="text-align:center"><canvas id="canvas-carte" class="apercu-carte" width="1016" height="640" aria-label="Carte de membre"></canvas><p id="carte-etat" class="aide" role="status">Préparation de la carte…</p>
-        <p style="display:flex;gap:.5rem;flex-wrap:wrap;justify-content:center;margin-top:1rem"><button class="btn btn-or" data-act="carte-telecharger" data-id="${m.id}" disabled>⬇ Télécharger</button><button class="btn btn-ghost" data-act="carte-partager" data-id="${m.id}" disabled>Partager</button></p>
-        <p class="aide">Présentez cette carte sur votre téléphone ou imprimez-la. Le QR code contient votre matricule.</p></section>`
-        : `<section class="carte"><p class="vide">Votre compte n'est pas encore relié à votre fiche de membre. Un administrateur peut le faire dans Réglages → Comptes.</p></section>`}`;
+    return `${tete("Ma carte de membre", m ? "Présentez-la sur votre téléphone ou imprimez-la. Le QR code contient votre matricule." : "")}
+      ${m ? `<section class="carte scene-carte"><canvas id="canvas-carte" class="apercu-carte" width="1016" height="640" aria-label="Carte de membre"></canvas><p id="carte-etat" class="aide" role="status">Préparation de la carte…</p>
+        <p class="actions-media"><button class="btn btn-or" data-act="carte-telecharger" data-id="${m.id}" disabled>${icone("telecharger")} Télécharger</button><button class="btn btn-ghost" data-act="carte-partager" data-id="${m.id}" disabled>${icone("partager")} Partager</button></p></section>`
+        : `<section class="carte">${etatVide("carte", "Votre compte n'est pas encore relié à votre fiche de membre. Un administrateur peut le faire dans Réglages › Comptes.")}</section>`}`;
   },
 
   reglages() {
@@ -904,14 +891,14 @@ const VUES = {
     const onglets = [["compte", "Mon compte"], ["rappels", "Rappels"], ...(peut("voirComptes") ? [["comptes", enAttente.length ? `Comptes (${enAttente.length})` : "Comptes"]] : []), ...(peut("admin") ? [["mouvement", "Mouvement"]] : [])];
     let ong = filtres.reglages.onglet; if (!onglets.some(([k]) => k === ong)) ong = "compte";
     const cache = (k) => ong === k ? "" : " hidden";
-    return `<h1>Réglages</h1>
-      <div class="sous-onglets" role="group" aria-label="Parties des réglages">${onglets.map(([k, l]) => `<button type="button" class="${k === ong ? "actif" : ""}" data-act="onglet-reglages" data-v="${k}" aria-pressed="${k === ong}">${l}</button>`).join("")}</div>
+    return `${tete("Réglages")}
+      <div class="sous-onglets defile" role="group" aria-label="Parties des réglages">${onglets.map(([k, l]) => `<button type="button" class="${k === ong ? "actif" : ""}" data-act="onglet-reglages" data-v="${k}" aria-pressed="${k === ong}">${l}</button>`).join("")}</div>
       <section class="carte"${cache("compte")}><h2>Mon compte</h2>
         <div class="mon-profil-photo">${photoProfilUrl ? `<img class="avatar-profil" src="${esc(photoProfilUrl)}" alt="Ma photo de profil">` : `<span class="pastille avatar-profil" aria-label="Photo de profil non renseignée">${esc((profil.nom || profil.email || "?")[0].toUpperCase())}</span>`}<div><p>${esc(profil.nom || "")} · ${esc(profil.email)} · <span class="etiquette">${ROLES[role()]}</span></p>
         <form id="form-photo-profil"><label for="photo-profil">Changer ma photo de profil</label><input id="photo-profil" type="file" name="photo" accept="image/jpeg,image/png,image/webp" required><p class="aide">JPEG, PNG ou WebP, 15 Mo maximum. Vérifiez l’aperçu avant d’enregistrer.</p><img id="photo-profil-apercu" class="avatar-profil" alt="Aperçu de la photo choisie" hidden><progress id="photo-profil-progression" aria-label="Envoi de la photo" hidden></progress><button class="btn" type="submit">Enregistrer ma photo</button><p class="aide" id="photo-profil-etat" role="status"></p></form></div></div>
-        <p><a class="btn btn-ghost" href="installer.html">Installation Android</a></p><p><button class="btn btn-ghost" data-act="mfa-config">Double authentification (MFA)</button></p>
-        <p class="aide">Dernière mise à jour des données : ${derniereSynchro ? new Date(derniereSynchro).toLocaleString("fr-FR") : "jamais"}${horsLigne ? " (connexion indisponible)" : ""}.</p>
-        <p style="display:flex;gap:.5rem;flex-wrap:wrap"><button class="btn btn-ghost" data-act="synchro">↻ Actualiser</button><button class="btn btn-ghost" data-act="mon-nom">Modifier mon nom</button><button class="btn btn-ghost" data-act="changer-mdp">Changer mon mot de passe</button><button class="btn btn-ghost" data-act="deconnexion">Se déconnecter</button></p></section>
+        <ul class="taches">${rangee("personne", "Modifier mon nom", esc(profil.nom || "À renseigner"), 'data-act="mon-nom"')}${rangee("cadenas", "Changer mon mot de passe", "8 caractères minimum", 'data-act="changer-mdp"')}${rangee("cadenas", "Double authentification (MFA)", "Un code en plus du mot de passe", 'data-act="mfa-config"')}
+          <li><a class="tache" href="installer.html"><span class="tuile-ico">${icone("telecharger")}</span><span class="tache-corps"><b>Installation Android</b><small>Ajouter l'application à ce téléphone</small></span>${icone("suite", "ico chevron")}</a></li>
+          ${rangee("actualiser", "Actualiser les données", `Dernière mise à jour : ${derniereSynchro ? new Date(derniereSynchro).toLocaleString("fr-FR", { dateStyle: "short", timeStyle: "short" }) : "jamais"}${horsLigne ? " (connexion indisponible)" : ""}`, 'data-act="synchro"')}${rangee("sortir", "Se déconnecter", "", 'data-act="deconnexion"')}</ul></section>
       <section class="carte"${cache("rappels")}><h2>Rappels sur ce téléphone</h2>
         <h3>Notifications</h3>${reglagesNotifs()}<h3>Agenda du téléphone</h3><p class="aide">Chaque anniversaire revient tous les ans dans votre agenda, avec une alerte à 8 h.</p>
         <label for="pref-jours">Afficher les anniversaires à venir sur</label><select id="pref-jours" style="max-width:14rem">${[3, 7, 14, 30].map((n) => `<option value="${n}" ${Number(prefs.rappelJours) === n ? "selected" : ""}>${n} jours</option>`).join("")}</select>
@@ -936,50 +923,61 @@ const VUES = {
         <div class="large"><label for="f-moy">Moyens de paiement (séparés par des virgules)</label><input id="f-moy" name="f_moyens" value="${esc((fin.moyens || []).join(", "))}"></div>
       </div><p style="margin-top:1rem"><button class="btn" type="submit">Enregistrer les réglages</button></p></form></section>
       <section class="carte"${cache("mouvement")}><h2>Sauvegarde</h2><p>Les données sont enregistrées en ligne et partagées entre tous les téléphones. Cet export contient les données métier visibles au moment du téléchargement. La sauvegarde technique de la base, des comptes et des fichiers se gère séparément.</p>
-        <p style="display:flex;gap:.5rem;flex-wrap:wrap"><button class="btn" data-act="exporter">⬇ Exporter les données (JSON)</button>
-        ${ancien ? `<button class="btn btn-ghost" data-act="importer-ancien">⬆ Reprendre les données de l'ancienne version (cet appareil)</button>` : ""}</p></section>` : ""}`;
+        <p style="display:flex;gap:.5rem;flex-wrap:wrap"><button class="btn" data-act="exporter">${icone("telecharger")} Exporter les données (JSON)</button>
+        ${ancien ? `<button class="btn btn-ghost" data-act="importer-ancien">${icone("actualiser")} Reprendre les données de l'ancienne version (cet appareil)</button>` : ""}</p></section>` : ""}`;
   }
 };
 
 /* ---------- Petits éléments ---------- */
 const triEvt = (a, b) => (a.date + (a.heure || "")).localeCompare(b.date + (b.heure || ""));
 function ligneAnniv({ m, p }) {
-  const fait = (prefs.voeux[isoJour(aujourdhui())] || []).includes(m.id) && p.dans === 0;
-  const age = m.annee ? ` · ${p.date.getFullYear() - Number(m.annee)} ans` : "";
-  return `<li class="ligne"><span class="date-bloc"><b>${p.date.getDate()}</b><small>${MOIS_COURT[p.date.getMonth()]}</small></span>
-    <div class="ligne-corps"><p class="ligne-titre">${esc(nomComplet(m))}</p><p class="ligne-sous">${p.dans === 0 ? "<b>Aujourd'hui</b>" : dansTexte(p.dans)}${age}${fait ? ' · <span class="etiquette">vœux envoyés ✓</span>' : ""}</p></div>
-    <span class="ligne-actions">
-      ${m.telephone ? `<a class="btn btn-sm btn-wa" href="${lienWa(m.telephone, messageAnniv(m))}" target="_blank" rel="noopener" data-act="voeu" data-id="${m.id}">Envoyer les vœux</a>` : ""}
-      <button class="btn btn-sm btn-ghost" data-act="affiche" data-id="${m.id}">Affiche</button>
-      <button class="btn btn-sm btn-ghost" data-act="voir-voeu" data-id="${m.id}">Message</button></span></li>`;
+  const auj = p.dans === 0, fait = (prefs.voeux[isoJour(aujourdhui())] || []).includes(m.id) && auj;
+  const age = m.annee ? ` · ${p.date.getFullYear() - Number(m.annee)} ans` : "", lien = m.telephone ? lienWa(m.telephone, messageAnniv(m)) : "";
+  return `<li class="ligne${auj ? " du-jour" : ""}">${blocDate(isoJour(p.date))}
+    <div class="ligne-corps"><p class="ligne-titre">${esc(nomComplet(m))}</p><p class="ligne-sous">${auj ? "<b>Aujourd'hui</b>" : dansTexte(p.dans)}${age}${fait ? ' · <span class="etiquette">vœux envoyés</span>' : ""}</p>${auj && lien ? `<a class="btn btn-wa ligne-cta" href="${lien}" target="_blank" rel="noopener" data-act="voeu" data-id="${m.id}">Envoyer les vœux</a>` : ""}</div>
+    <span class="ligne-actions">${menuPlus(nomComplet(m), [!auj && lien && `<a href="${lien}" target="_blank" rel="noopener" data-act="voeu" data-id="${m.id}">${icone("partager")}<span>Envoyer les vœux (WhatsApp)</span></a>`, itemMenu("image", "Affiche d'anniversaire", "affiche", m.id), itemMenu("annonces", "Lire le message", "voir-voeu", m.id)])}</span></li>`;
 }
 function lienMeetEvt(lieu) {
   const m = String(lieu || "").match(/(?:^|\s)(https:\/\/meet\.google\.com\/[a-z]{3}-[a-z]{4}-[a-z]{3})(?=$|\s)/i);
   return m ? m[1] : "";
 }
-function ligneEvt(e, complet) {
-  const meet=lienMeetEvt(e.lieu);
-  const d = parseISO(e.date); const n = nbPresents(e.id);
-  const passe = e.date <= isoJour(aujourdhui());
-  return `<li class="ligne"><span class="date-bloc"><b>${d.getDate()}</b><small>${MOIS_COURT[d.getMonth()]}</small></span>
-    <div class="ligne-corps">${/\b(?:alpha|aleph)\s*12\b/i.test(String(e.titre||"")) || D.programmes.some(p=>p.id===e.programme_id && /\b(?:alpha|aleph)\s*12\b/i.test(String(p.nom||""))) ? '<img class="alpha12-agenda-logo" src="alpha-12-logo-2027.png" width="48" height="48" alt="Logo officiel ALPHA 12" loading="lazy">' : ""}<p class="ligne-titre">${esc(e.titre)}</p>
-      <p class="ligne-sous">${[e.type && `<span class="etiquette mission">${esc(e.type)}</span>`, e.heure && esc(e.heure.slice(0, 5) + (e.fin ? " – " + e.fin.slice(0, 5) : "")), e.lieu && esc(meet?"Google Meet":e.lieu), e.description&&esc(e.description), (n || e.visiteurs) && `✓ ${pluriel(n, "présent")}${e.visiteurs ? ` + ${pluriel(e.visiteurs, "visiteur")}` : ""}`].filter(Boolean).join(" · ")}</p></div>
-    <span class="ligne-actions">${meet?`<a class="btn btn-sm" href="${esc(meet)}" target="_blank" rel="noopener noreferrer">Rejoindre la rencontre</a>`:""}<a class="btn btn-sm btn-wa" href="${lienWaLibre(texteEvt(e))}" target="_blank" rel="noopener" aria-label="Partager sur WhatsApp">WhatsApp</a>
-      ${complet && peut("agenda") && passe ? `<button class="btn btn-sm" data-act="pointer" data-id="${e.id}">Pointer</button>` : ""}
-      ${complet && peut("agenda") ? `<button class="btn btn-sm" data-act="edit-evt" data-id="${e.id}">Modifier</button>` : ""}</span></li>`;
+/** complet : actions de gestion ; sansDate : la date est déjà écrite par le groupe du jour. */
+function ligneEvt(e, complet, sansDate) {
+  const meet = lienMeetEvt(e.lieu), n = nbPresents(e.id), passe = e.date <= isoJour(aujourdhui()), fini = evtFini(e);
+  const alpha = estAlpha12(e.titre) || D.programmes.some((p) => p.id === e.programme_id && estAlpha12(p.nom));
+  const heure = e.heure && esc(e.heure.slice(0, 5) + (e.fin ? " – " + e.fin.slice(0, 5) : ""));
+  const pointage = complet && peut("agenda") && passe;
+  const cta = meet && !fini ? `<a class="btn btn-sm ligne-cta" href="${esc(meet)}" target="_blank" rel="noopener noreferrer">${icone("video")} Rejoindre<span class="sr-only"> la rencontre : ${esc(e.titre)}</span></a>` : pointage && !n ? `<button class="btn btn-sm ligne-cta" data-act="pointer" data-id="${e.id}">${icone("coche")} Pointer les présences</button>` : "";
+  return `<li class="ligne evt${fini ? " fini" : ""}">${sansDate ? "" : blocDate(e.date)}
+    <div class="ligne-corps"><p class="ligne-titre">${alpha ? '<img class="alpha12-agenda-logo" src="alpha-12-logo-2027.png" width="26" height="26" alt="Logo officiel ALPHA 12" loading="lazy">' : ""}${esc(e.titre)}</p>
+      <p class="ligne-sous">${[heure && `<b>${heure}</b>`, e.lieu && esc(meet ? "Google Meet" : e.lieu), e.type && esc(e.type)].filter(Boolean).join(" · ")}</p>${e.description ? `<p class="ligne-sous">${esc(e.description)}</p>` : ""}
+      ${n || e.visiteurs ? `<p class="ligne-sous"><span class="etiquette mission">${pluriel(n, "présent")}${e.visiteurs ? ` + ${pluriel(e.visiteurs, "visiteur")}` : ""}</span></p>` : ""}${cta}</div>
+    <span class="ligne-actions">${menuPlus(e.titre, [itemWa("Partager sur WhatsApp", lienWaLibre(texteEvt(e))), pointage && itemMenu("coche", n ? "Revoir le pointage" : "Pointer les présences", "pointer", e.id), complet && peut("agenda") && itemMenu("modifier", "Modifier", "edit-evt", e.id)])}</span></li>`;
 }
 function ligneOp(o, modifiable = true) {
-  const m = membre(o.membre_id);
-  return `<li class="ligne"><span class="date-bloc"><b>${parseISO(o.date).getDate()}</b><small>${MOIS_COURT[parseISO(o.date).getMonth()]}</small></span>
-    <div class="ligne-corps"><p class="ligne-titre ${o.sens === "entree" ? "vert" : "rouge-t"}">${o.sens === "entree" ? "+" : "−"} ${argent(o.montant, deviseOperation(o))}</p>
-      <p class="ligne-sous">${[`<span class="etiquette ${o.sens === "entree" ? "or" : "rouge"}">${esc(o.categorie)}</span>`, m && esc(nomComplet(m)), o.moyen && esc(o.moyen), o.mois && o.categorie === "Cotisation" && `pour ${moisFr(o.mois)}`, o.libelle && esc(o.libelle)].filter(Boolean).join(" · ")}</p></div>
-    ${modifiable && peut("finances") ? `<span class="ligne-actions"><button class="btn btn-sm btn-ghost" data-act="edit-op" data-id="${o.id}">Modifier</button></span>` : ""}</li>`;
+  const m = membre(o.membre_id), entree = o.sens === "entree";
+  return `<li class="ligne operation">${blocDate(o.date)}<div class="ligne-corps"><p class="ligne-titre">${esc(o.libelle && o.libelle !== o.categorie ? o.libelle : o.categorie)}</p>
+      <p class="ligne-sous">${[o.libelle && o.libelle !== o.categorie && esc(o.categorie), m && esc(nomComplet(m)), o.mois && o.categorie === "Cotisation" && `pour ${moisFr(o.mois)}`, o.moyen && esc(o.moyen)].filter(Boolean).join(" · ")}</p></div>
+    <b class="op-montant ${entree ? "vert" : "rouge-t"}">${entree ? "+" : "−"} ${argent(o.montant, deviseOperation(o))}</b>
+    ${modifiable && peut("finances") ? `<span class="ligne-actions"><button class="btn btn-ghost btn-ico" data-act="edit-op" data-id="${o.id}" aria-label="Modifier : ${esc(o.categorie)}, ${esc(argent(o.montant, deviseOperation(o)))}">${icone("modifier")}</button></span>` : ""}</li>`;
 }
-function barres(paires, fmt = (n) => n) {
-  if (!paires.length) return `<p class="vide">Pas encore de données.</p>`;
-  const max = Math.max(...paires.map((p) => p[1]), 1);
-  return `<ul class="barres">${paires.map(([l, n]) => `<li><span class="b-lib">${esc(l)}</span><span class="b-val">${esc(fmt(n))}</span><span class="b-fond"><i style="width:${Math.max(3, (n / max) * 100)}%"></i></span></li>`).join("")}</ul>`;
+/** Classement par catégorie : valeurs écrites, tri décroissant, « Non renseigné » toujours en dernier et en gris. */
+function barres(paires, fmt = (n) => n, cls = "") {
+  const NR = "Non renseigné", l = [...paires].sort((a, b) => (a[0] === NR) - (b[0] === NR) || b[1] - a[1]);
+  if (!l.length) return `<p class="aide">Pas encore de données.</p>`;
+  if (l.every(([k]) => k === NR)) return `<p class="aide">Information absente des ${pluriel(l[0][1], "fiche")}. Complétez les fiches pour voir la répartition.</p>`;
+  const max = Math.max(...l.map((p) => p[1]), 1);
+  return `<ul class="barres ${cls}">${l.map(([k, n]) => `<li${k === NR ? ' class="nr"' : ""}><span class="b-lib">${esc(k)}</span><span class="b-val">${esc(fmt(n))}</span><span class="b-fond"><i style="width:${n ? Math.max(2, (n / max) * 100) : 0}%"></i></span></li>`).join("")}</ul>`;
 }
+/** Parts d'un tout (3 au plus) : une seule barre, légende avec nombre et pourcentage. */
+function parts(paires) {
+  const NR = "Non renseigné", l = [...paires].sort((a, b) => (a[0] === NR) - (b[0] === NR) || a[0].localeCompare(b[0])), tot = l.reduce((s, p) => s + p[1], 0);
+  if (!tot || l.every(([k]) => k === NR)) return barres(paires);
+  const cls = (k, i) => k === NR ? "p-nr" : `p-${i}`;
+  return `<div class="parts" aria-hidden="true">${l.map(([k, n], i) => `<i class="${cls(k, i)}" style="flex:${n}"></i>`).join("")}</div><ul class="legende">${l.map(([k, n], i) => `<li><i class="${cls(k, i)}" aria-hidden="true"></i>${esc(k)} <b>${n}</b> · ${Math.round(n / tot * 100)} %</li>`).join("")}</ul>`;
+}
+/** Progression vers une cible : chiffre et cible écrits, la barre ne fait qu'appuyer. */
+const jauge = (n, cible) => `<div class="jauge"><p><b>${n}</b> / ${cible} à jour<span>${Math.round(n / cible * 100)} %</span></p><div class="barre" aria-hidden="true"><i style="width:${n / cible * 100}%"></i></div></div>`;
 const texteEvt = (e) => [`📅 ${e.titre}`, `🗓 ${dateFr(e.date)}${e.heure ? " à " + e.heure.slice(0, 5) : ""}`, e.lieu && `📍 ${lienMeetEvt(e.lieu)?"Google Meet — accès dans SDE Gestion":e.lieu}`, e.description, `— ${C().nom}`].filter(Boolean).join("\n");
 const texteAnnonce = (a) => `📣 ${a.titre}\n\n${a.texte}\n\n— ${C().nom}`;
 const texteRes = (r) => [`📚 ${r.titre}`, r.auteur && `Par ${r.auteur}`, r.description, r.fichier ? location.origin + "/#bibliotheque" : r.lien, `— ${C().nom}`].filter(Boolean).join("\n");
@@ -1069,43 +1067,57 @@ function signalCotisation(miennes, m) {
   return retard>=2?["rouge",retard+" mois en retard"]:["orange","Reste "+argent(attendu-paye(ym))+" ce mois"];
 }
 /** Colonnes mensuelles : une seule série, repère facultatif, valeurs accessibles au toucher et au clavier. */
-function graphColonnes({ titre, valeurs, repere, fmt, detail }) {
-  const L = 340, H = 150, bas = 122, haut = 22, max = Math.max(...valeurs, repere || 0, 1), y = (v) => bas - (v / max) * (bas - haut), pas = L / 12;
-  const barres = valeurs.map((v, i) => { const x = i * pas + pas / 2 - 8, h = bas - y(v), rr = Math.min(4, h);
-    const lib = `${MOIS[i][0].toUpperCase() + MOIS[i].slice(1)} : ${detail ? detail(i) : fmt(v)}`;
-    return `<g class="g-mark" tabindex="0" role="img" aria-label="${esc(lib)}" data-info="${esc(lib)}"><rect class="g-zone" x="${i * pas}" y="0" width="${pas}" height="${H}"/>${v ? `<path class="g-barre" d="M${x} ${bas}V${y(v) + rr}q0 ${-rr} ${rr} ${-rr}h${16 - 2 * rr}q${rr} 0 ${rr} ${rr}V${bas}z"/>` : `<rect class="g-vide" x="${x}" y="${bas - 2}" width="16" height="2"/>`}<text class="g-axe" x="${i * pas + pas / 2}" y="${H - 10}" text-anchor="middle">${MOIS[i][0].toUpperCase()}</text></g>`; }).join("");
-  return `<figure class="graph"><figcaption>${titre}</figcaption><svg viewBox="0 0 ${L} ${H}" role="group" aria-label="${esc(titre)}"><line class="g-base" x1="0" y1="${bas}" x2="${L}" y2="${bas}"/>${barres}${repere ? `<line class="g-repere" x1="0" y1="${y(repere)}" x2="${L}" y2="${y(repere)}"/><text class="g-axe" x="${L}" y="${y(repere) - 5}" text-anchor="end">Attendu : ${fmt(repere)}</text>` : ""}</svg><p class="g-info" role="status">Touchez un mois pour lire sa valeur.</p></figure>`;
+const plafond = (v) => { const p = 10 ** Math.floor(Math.log10(v || 1)); return [1, 2, 2.5, 4, 5, 10].map((x) => x * p).find((x) => x >= v); };
+const court = (v) => v >= 1e6 ? `${(v / 1e6).toLocaleString("fr-FR", { maximumFractionDigits: 1 })} M` : v >= 1e4 ? `${(v / 1e3).toLocaleString("fr-FR", { maximumFractionDigits: 1 })} k` : v.toLocaleString("fr-FR", { maximumFractionDigits: 1 });
+const colonne = (x, l, haut, bas, cls) => { const r = Math.min(4, l / 2, bas - haut); return `<path class="${cls}" d="M${x} ${bas}V${haut + r}q0 ${-r} ${r} ${-r}h${l - 2 * r}q${r} 0 ${r} ${r}V${bas}z"/>`; };
+function graphColonnes({ titre, valeurs, repere, fmt, detail, axe, noms, invite = "Touchez un mois pour lire sa valeur." }) {
+  axe ||= MOIS.map((m) => m[0].toUpperCase()); noms ||= MOIS.map(majuscule);
+  const L = 340, H = 150, bas = 122, haut = 24, max = Math.max(...valeurs, repere || 0, 1), y = (v) => bas - (v / max) * (bas - haut), pas = L / valeurs.length, l = Math.min(24, pas * .6), sommet = valeurs.lastIndexOf(Math.max(...valeurs));
+  const cols = valeurs.map((v, i) => { const c = i * pas + pas / 2, lib = `${noms[i]} : ${detail ? detail(i) : fmt(v)}`;
+    return `<g class="g-mark" tabindex="0" role="img" aria-label="${esc(lib)}" data-info="${esc(lib)}"><rect class="g-zone" x="${i * pas}" y="0" width="${pas}" height="${H}" rx="6"/>${v ? colonne(c - l / 2, l, y(v), bas, "g-barre") : `<circle class="g-vide" cx="${c}" cy="${bas - 4}" r="2"/>`}${v && (i === sommet && !repere || valeurs.length <= 8) ? `<text class="g-val" x="${c}" y="${y(v) - 6}" text-anchor="middle">${court(v)}</text>` : ""}<text class="g-axe" x="${c}" y="${H - 10}" text-anchor="middle">${axe[i]}</text></g>`; }).join("");
+  return `<figure class="graph"><figcaption>${titre}</figcaption><svg viewBox="0 0 ${L} ${H}" role="group" aria-label="${esc(titre)}"><line class="g-base" x1="0" y1="${bas}" x2="${L}" y2="${bas}"/>${cols}${repere ? `<line class="g-repere" x1="0" y1="${y(repere)}" x2="${L}" y2="${y(repere)}"/><text class="g-axe" x="${L}" y="${y(repere) - 6}" text-anchor="end">Attendu : ${fmt(repere)}</text>` : ""}</svg><p class="g-info" role="status">${invite}</p></figure>`;
+}
+/** Entrées et dépenses : deux colonnes par mois sur la même échelle, mois choisi surligné, chiffres en tableau. */
+function graphDouble({ titre, entrees, sorties, actif, fmt }) {
+  const L = 340, H = 176, bas = 146, haut = 12, g = 34, max = plafond(Math.max(...entrees, ...sorties, 1)), y = (v) => bas - (v / max) * (bas - haut), pas = (L - g) / 12, l = 9;
+  const info = (i) => `${majuscule(MOIS[i])} : ${fmt(entrees[i])} d'entrées, ${fmt(sorties[i])} de dépenses`;
+  return `<figure class="graph double"><figcaption>${titre}</figcaption><ul class="legende"><li><i class="p-0" aria-hidden="true"></i>Entrées</li><li><i class="p-sortie" aria-hidden="true"></i>Dépenses</li></ul>
+    <svg viewBox="0 0 ${L} ${H}" role="group" aria-label="${esc(titre)}">${[0, .5, 1].map((t) => `<line class="g-grille" x1="${g}" y1="${y(max * t)}" x2="${L}" y2="${y(max * t)}"/><text class="g-axe" x="${g - 5}" y="${y(max * t) + 4}" text-anchor="end">${court(max * t)}</text>`).join("")}
+    ${MOIS.map((_, i) => { const x = g + i * pas, c = x + pas / 2; return `<g class="g-mark${i === actif ? " actif" : ""}" tabindex="0" role="img" aria-label="${esc(info(i))}" data-info="${esc(info(i))}"><rect class="g-zone" x="${x}" y="0" width="${pas}" height="${H}" rx="6"/>${entrees[i] ? colonne(c - l - 1, l, y(entrees[i]), bas, "g-barre") : ""}${sorties[i] ? colonne(c + 1, l, y(sorties[i]), bas, "g-barre sortie") : ""}<text class="g-axe" x="${c}" y="${H - 12}" text-anchor="middle">${MOIS[i][0].toUpperCase()}</text></g>`; }).join("")}</svg>
+    <p class="g-info" role="status">${esc(info(actif))}</p><details><summary>Voir les chiffres</summary><div class="tableau"><table><thead><tr><th>Mois</th><th>Entrées</th><th>Dépenses</th><th>Solde</th></tr></thead><tbody>${MOIS.map((m, i) => entrees[i] || sorties[i] ? `<tr><td>${majuscule(m)}</td><td>${fmt(entrees[i])}</td><td>${fmt(sorties[i])}</td><td>${fmt(entrees[i] - sorties[i])}</td></tr>` : "").join("")}</tbody></table></div></details></figure>`;
 }
 /** Courbe d'évolution d'un domaine, de 1 à 5. Les semaines sans bilan ne sont pas inventées : la ligne relie les points saisis. */
 function graphCourbe(cle, titre) {
   const pts = D.bilans.filter((b) => b[cle]).slice(-26);
   if (!pts.length) return `<figure class="graph mini"><figcaption>${titre}</figcaption><p class="aide">Pas encore de bilan.</p></figure>`;
-  const L = 300, H = 104, t0 = parseISO(pts[0].semaine).getTime(), t1 = parseISO(pts[pts.length - 1].semaine).getTime();
-  const x = (b) => t1 === t0 ? L / 2 : 26 + (parseISO(b.semaine).getTime() - t0) / (t1 - t0) * (L - 40), y = (n) => 80 - (n - 1) * 17;
-  const der = pts[pts.length - 1], avant = pts[pts.length - 2], ecart = avant ? der[cle] - avant[cle] : 0;
-  const zone = Math.min(44, (L - 26) / pts.length);
-  return `<figure class="graph mini"><figcaption>${titre} <span class="etat-domaine ${signalNiveau(der[cle])}"><span class="feu" aria-hidden="true">${SIGNAUX[signalNiveau(der[cle])]}</span>${NIVEAUX[der[cle]]}</span></figcaption>
-    <svg viewBox="0 0 ${L} ${H}" role="group" aria-label="Évolution, domaine ${titre.toLowerCase()}">${[1, 3, 5].map((n) => `<line class="g-grille" x1="20" y1="${y(n)}" x2="${L}" y2="${y(n)}"/><text class="g-axe" x="6" y="${y(n) + 4}">${n}</text>`).join("")}
-    <polyline class="g-ligne" points="${pts.map((b) => `${x(b).toFixed(1)},${y(b[cle])}`).join(" ")}"/>
-    ${pts.map((b) => { const lib = `Semaine du ${dateCourte(b.semaine)} : ${b[cle]} sur 5, ${NIVEAUX[b[cle]].toLowerCase()}`; return `<g class="g-mark" tabindex="0" role="img" aria-label="${esc(lib)}" data-info="${esc(lib)}"><rect class="g-zone" x="${x(b) - zone / 2}" y="0" width="${zone}" height="${H}"/><circle class="g-point" cx="${x(b)}" cy="${y(b[cle])}" r="4"/></g>`; }).join("")}
-    <text class="g-axe" x="26" y="${H - 4}">${dateCourte(pts[0].semaine)}</text>${pts.length > 1 ? `<text class="g-axe" x="${L}" y="${H - 4}" text-anchor="end">${dateCourte(der.semaine)}</text>` : ""}</svg>
-    <p class="g-info" role="status">${!avant ? "Premier bilan enregistré." : ecart > 0 ? "En progrès depuis le bilan précédent." : ecart < 0 ? "En baisse depuis le bilan précédent." : "Stable depuis le bilan précédent."}</p></figure>`;
+  const der = pts[pts.length - 1], avant = pts[pts.length - 2], ecart = avant ? der[cle] - avant[cle] : 0, sig = signalNiveau(der[cle]);
+  const tendance = !avant ? "Premier bilan enregistré." : ecart > 0 ? "En progrès depuis le bilan précédent." : ecart < 0 ? "En baisse depuis le bilan précédent." : "Stable depuis le bilan précédent.";
+  const L = 300, H = 84, t0 = parseISO(pts[0].semaine).getTime(), t1 = parseISO(der.semaine).getTime(), x = (b) => 20 + (t1 === t0 ? .5 : (parseISO(b.semaine).getTime() - t0) / (t1 - t0)) * (L - 34), y = (n) => 62 - (n - 1) * 13, zone = Math.min(44, (L - 20) / pts.length);
+  const ligne = pts.map((b) => `${x(b).toFixed(1)},${y(b[cle])}`).join(" ");
+  return `<figure class="graph mini"><figcaption><span>${titre}</span><span class="etat-domaine ${sig}"><b>${der[cle]}<small>/5</small></b><span class="feu" aria-hidden="true">${SIGNAUX[sig]}</span>${NIVEAUX[der[cle]]}</span></figcaption>
+    ${pts.length > 1 ? `<svg viewBox="0 0 ${L} ${H}" role="group" aria-label="Évolution, domaine ${titre.toLowerCase()}">${[1, 3, 5].map((n) => `<line class="g-grille" x1="16" y1="${y(n)}" x2="${L}" y2="${y(n)}"/><text class="g-axe" x="2" y="${y(n) + 4}">${n}</text>`).join("")}
+    <polygon class="g-aire" points="${x(pts[0]).toFixed(1)},62 ${ligne} ${x(der).toFixed(1)},62"/><polyline class="g-ligne" points="${ligne}"/>
+    ${pts.map((b) => { const lib = `Semaine du ${dateCourte(b.semaine)} : ${b[cle]} sur 5, ${NIVEAUX[b[cle]].toLowerCase()}`; return `<g class="g-mark" tabindex="0" role="img" aria-label="${esc(lib)}" data-info="${esc(lib)}"><rect class="g-zone" x="${x(b) - zone / 2}" y="0" width="${zone}" height="${H}" rx="6"/><circle class="g-point${b === der ? " dernier" : ""}" cx="${x(b)}" cy="${y(b[cle])}" r="${b === der ? 5.5 : 3.5}"/></g>`; }).join("")}
+    <text class="g-axe" x="16" y="${H - 4}">${dateCourte(pts[0].semaine)}</text><text class="g-axe" x="${L}" y="${H - 4}" text-anchor="end">${dateCourte(der.semaine)}</text></svg>` : ""}
+    <p class="g-info" role="status">${tendance}</p></figure>`;
 }
 function anneau(taux, texte) {
-  const c = 2 * Math.PI * 42;
-  return `<svg class="anneau" viewBox="0 0 110 110" role="img" aria-label="${esc(texte)}"><circle class="a-fond" cx="55" cy="55" r="42"/>${taux ? `<circle class="a-part" cx="55" cy="55" r="42" stroke-dasharray="${(c * taux).toFixed(1)} ${c.toFixed(1)}" transform="rotate(-90 55 55)"/>` : ""}<text x="55" y="62" text-anchor="middle">${Math.round(taux * 100)} %</text></svg>`;
+  const c = 2 * Math.PI * 44;
+  return `<svg class="anneau" viewBox="0 0 110 110" role="img" aria-label="${esc(texte)}"><circle class="a-fond" cx="55" cy="55" r="44"/>${taux ? `<circle class="a-part" cx="55" cy="55" r="44" stroke-dasharray="${(c * taux).toFixed(1)} ${c.toFixed(1)}" transform="rotate(-90 55 55)"/>` : ""}<text x="55" y="63" text-anchor="middle">${Math.round(taux * 100)}<tspan>%</tspan></text></svg>`;
 }
+/** Une case par rencontre pointée, de la plus ancienne à la plus récente : symbole et texte, jamais la couleur seule. */
+const frise = (evts, present) => `<ol class="frise">${evts.map((e) => { const d = parseISO(e.date), p = present(e); return `<li class="${p ? "oui" : "non"}"><span title="${esc(e.titre)}">${icone(p ? "coche" : "fermer")}<span class="sr-only">${esc(e.titre)}, ${p ? "présent" : "absent"}, le </span></span><small>${d.getDate()} ${MOIS_COURT[d.getMonth()]}</small></li>`; }).join("")}</ol>`;
 const AIDES_TYPES=["Mariage","Naissance","Décès du conjoint","Décès d’un ascendant","Décès d’un descendant"];
 function aidesPersonnelles(m) {
   if (!m) return "";
   const demandes=D.demandes_assistance.filter(d=>d.compte===session?.user.id && d.membre_id===m.id);
-  return `<section class="carte"><h2>Assistance sociale</h2><p>Mariage : 50 000 FCFA · Naissance : 30 000 FCFA · Décès du conjoint, d’un ascendant ou d’un descendant : 30 000 FCFA.</p><p class="aide">${estAspirantFiche(m)?"Pour les aspirants, l’aide est volontaire et non obligatoire.":"À compter du 1er janvier 2027, sous réserve de validation du dossier et des cotisations à jour."} Aucun versement automatique ; la direction examine les droits et pièces par canal confidentiel.</p>
-    <form id="form-assistance"><div class="champs"><div><label for="aide-type">Motif</label><select id="aide-type" name="type" required>${AIDES_TYPES.map(t=>`<option>${esc(t)}</option>`).join("")}</select></div><div><label for="aide-date">Date de l’événement</label><input type="date" id="aide-date" name="date" required></div></div><button class="btn" type="submit">Soumettre une demande privée</button></form>
+  return `<section class="carte"><h2>Assistance sociale</h2><ul class="cumuls"><li><span>Mariage</span><b>50 000 FCFA</b></li><li><span>Naissance</span><b>30 000 FCFA</b></li><li><span>Décès<small>du conjoint, d’un ascendant ou d’un descendant</small></span><b>30 000 FCFA</b></li></ul><p class="aide">${estAspirantFiche(m)?"Pour les aspirants, l’aide est volontaire et non obligatoire.":"À compter du 1er janvier 2027, sous réserve de validation du dossier et des cotisations à jour."} Aucun versement automatique ; la direction examine les droits et pièces par canal confidentiel.</p>
+    <form id="form-assistance"><div class="champs"><div><label for="aide-type">Motif</label><select id="aide-type" name="type" required>${AIDES_TYPES.map(t=>`<option>${esc(t)}</option>`).join("")}</select></div><div><label for="aide-date">Date de l’événement</label><input type="date" id="aide-date" name="date" required></div></div><p class="actions-media"><button class="btn" type="submit">Soumettre une demande privée</button></p></form>
     ${demandes.length ? `<ul class="liste">${demandes.map(d=>`<li class="ligne"><div class="ligne-corps"><b>${esc(d.type)}</b><p class="aide">${dateCourte(d.date_evenement)} · ${esc(d.statut)}</p></div></li>`).join("")}</ul>` : '<p class="aide">Aucune demande enregistrée.</p>'}</section>`;
 }
 function aidesDirection() {
   if (!peut("finances")) return "";
-  return `<section class="carte"><h2>Demandes d’assistance</h2><p class="aide">Vérifiez la date, les justificatifs, l’éligibilité et les cotisations à jour avant toute décision. Une acceptation n’enregistre aucun paiement.</p>${D.demandes_assistance.length?`<ul class="liste">${D.demandes_assistance.map(d=>`<li class="ligne"><div class="ligne-corps"><b>${esc(nomComplet(membre(d.membre_id))||"Fiche")}</b><p class="ligne-sous">${esc(d.type)} · ${dateCourte(d.date_evenement)} · ${argent(d.montant_indicatif)} · ${esc(d.statut)}</p></div><button class="btn btn-sm" data-act="decision-assistance" data-id="${esc(d.id)}">Examiner</button></li>`).join("")}</ul>`:'<p class="vide">Aucune demande.</p>'}</section>`;
+  return `<section class="carte"><h2>Demandes d’assistance</h2><p class="aide">Vérifiez la date, les justificatifs, l’éligibilité et les cotisations à jour avant toute décision. Une acceptation n’enregistre aucun paiement.</p>${D.demandes_assistance.length?`<ul class="liste">${D.demandes_assistance.map(d=>`<li class="ligne"><div class="ligne-corps"><b>${esc(nomComplet(membre(d.membre_id))||"Fiche")}</b><p class="ligne-sous">${esc(d.type)} · ${dateCourte(d.date_evenement)} · ${argent(d.montant_indicatif)} · ${esc(d.statut)}</p></div><button class="btn btn-sm" data-act="decision-assistance" data-id="${esc(d.id)}">Examiner</button></li>`).join("")}</ul>`:etatVide("coche", "Aucune demande en attente.")}</section>`;
 }
 function vueEspace() {
   const m = membre(profil.membre_id), aspirant = role() === "aspirant" || estAspirantFiche(m), annee = filtres.espace.annee;
@@ -1122,36 +1134,38 @@ function vueEspace() {
   const points=(cat)=>cat==="Cotisation"?new Set(miennes.filter(o=>o.categorie===cat&&(o.mois||o.date.slice(0,7)).startsWith(annee)).map(o=>o.mois||o.date.slice(0,7))).size:miennes.filter(o=>o.categorie===cat&&String(o.date).startsWith(annee)).length;
   const total = (cat) => { const l = miennes.filter((o) => o.categorie === cat && String(o.date).startsWith(annee)); const dev = [...new Set(l.map(deviseOperation))]; return dev.length ? dev.map((d) => argent(sommeOps(l.filter((o) => deviseOperation(o) === d), "entree"), d)).join(" + ") : argent(0); };
   const parMois = MOIS.map((_, i) => cotisationPayee(profil.membre_id, `${annee}-${pad(i + 1)}`));
-  const deLAnnee = pointes.filter((e) => e.date.startsWith(annee)), presMois = MOIS.map((_, i) => deLAnnee.filter((e) => e.date.slice(5, 7) === pad(i + 1)));
+  const deLAnnee = pointes.filter((e) => e.date.startsWith(annee));
   const parcours = D.inscriptions.filter((i) => i.membre_id === profil.membre_id);
   const cette = D.bilans.find((b) => b.semaine === lundi()) || {};
   const nonRelie = `<p class="vide">Votre compte n'est pas encore relié à votre fiche. Demandez-le à un administrateur.</p>`;
   const onglets = [["bilan", "Bilan"], ...(aspirant ? [] : [["contributions", "Contributions"]]), ["presence", "Présence"], ...(m ? [["assistance", "Assistance"]] : [])];
   const ong = onglets.some(([k]) => k === filtres.espace.onglet) ? filtres.espace.onglet : "bilan";
   const partie = (k, html) => `<div class="espace-partie" id="esp-${k}"${k === ong ? "" : " hidden"}>${html}</div>`;
-  return `<div class="tete-page"><h1>Mon espace</h1>${["contributions", "presence"].includes(ong) ? `<select id="esp-annee" aria-label="Année">${annees.map((a) => `<option ${a === annee ? "selected" : ""}>${a}</option>`).join("")}</select>` : ""}</div>
-    <div class="sous-onglets defile" role="group" aria-label="Parties de mon espace">${onglets.map(([k, l]) => `<button type="button" class="${k === ong ? "actif" : ""}" data-act="onglet-espace" data-v="${k}" aria-pressed="${k === ong}">${l}</button>`).join("")}</div>
-    ${partie("bilan", `${aspirant&&m?`<section class="carte"><h2>Parcours aspirant</h2><p>Quatre mois de participation et de formation de base, puis entretien et décision du comité.</p><ul><li>Début : ${m.admission_debut?dateCourte(m.admission_debut):"À renseigner"}</li><li>Participation : ${m.participation_validee?"Validée":"À valider"}</li><li>Formation : ${m.formation_base_validee?"Validée":"À valider"}</li><li>Entretien : ${m.entretien_comite?dateCourte(m.entretien_comite):"À planifier"}</li></ul><p>Aucune cotisation obligatoire avant validation.</p></section>`:""}
-    <section class="carte"><form id="form-bilan"><h2>Mon bilan de la semaine du ${dateCourte(lundi())}</h2><p class="prive">Vous seul voyez ces bilans dans l'application. Ni le Leader, ni les administrateurs, ni les responsables n'y ont accès.</p>
-        ${DOMAINES.map(([k, l]) => `<fieldset class="echelle"><legend>${l}</legend>${[1, 2, 3, 4, 5].map((n) => `<label title="${NIVEAUX[n]}"><input type="radio" name="${k}" value="${n}" ${cette[k] === n ? "checked" : ""} aria-label="${NIVEAUX[n]}"><span>${n}</span></label>`).join("")}</fieldset>`).join("")}
-        <p class="aide">1 = très difficile · 5 = très bien. Remplissez les domaines de votre choix. Ce bilan est un repère personnel, pas un avis médical.</p>
+  const qui = m ? nomComplet(m) : profil.nom || "Mon compte", faite = !!cette.semaine;
+  const formBilan = `<details class="carte repli" id="bilan-semaine"${faite ? "" : " open"}><summary><h2>Mon bilan de la semaine</h2><span class="etiquette ${faite ? "mission" : "or"}">${faite ? "Fait" : "À faire"}</span></summary><form id="form-bilan"><p class="aide">Semaine du ${dateCourte(lundi())}. De 1 (très difficile) à 5 (très bien), dans les domaines de votre choix.</p>
+        <div class="echelles">${DOMAINES.map(([k, l]) => `<fieldset class="echelle"><legend>${l}</legend>${[1, 2, 3, 4, 5].map((n) => `<label title="${NIVEAUX[n]}"><input type="radio" name="${k}" value="${n}" ${cette[k] === n ? "checked" : ""} aria-label="${NIVEAUX[n]}"><span>${n}</span></label>`).join("")}</fieldset>`).join("")}</div>
         <label for="bl-note">Note personnelle (facultatif)</label><textarea id="bl-note" name="note" maxlength="1000">${esc(cette.note || "")}</textarea>
-        <p style="display:flex;gap:.5rem;flex-wrap:wrap;margin-top:.8rem"><button class="btn" type="submit">${cette.semaine ? "Mettre à jour mon bilan" : "Enregistrer mon bilan"}</button>${D.bilans.length ? `<button type="button" class="btn btn-ghost" data-act="effacer-bilans">Effacer tous mes bilans</button>` : ""}</p></form></section>
-    <section class="carte"><h2>Mes signaux</h2><ul class="signaux">${aspirant ? "" : signal(m ? signalCotisation(miennes,m)[0] : "gris", "Cotisation", m ? signalCotisation(miennes,m)[1] : "Fiche non reliée")}${signal(sigP[0], "Présence", sigP[1])}${etats.join("")}</ul>${dernier && dernier.mental && dernier.mental <= 2 ? `<div class="message-apercu">Votre dernier bilan montre une période difficile. Vous n'êtes pas seul : parlez-en à une personne de confiance ou à un professionnel de santé. En cas de danger immédiat, appelez les secours de votre pays.</div>` : ""}</section>
-    <section class="carte"><h2>Mon évolution</h2>
-      
-      <div class="grille-2 courbes">${DOMAINES.map(([k, l]) => graphCourbe(k, l)).join("")}</div>
-      
-      ${D.bilans.length ? `<details><summary>Tableau de mes bilans</summary><div class="tableau"><table><thead><tr><th>Semaine</th>${DOMAINES.map(([, l]) => `<th>${l}</th>`).join("")}</tr></thead><tbody>${[...D.bilans].reverse().map((b) => `<tr><td>${dateCourte(b.semaine)}</td>${DOMAINES.map(([k]) => `<td>${b[k] || "–"}</td>`).join("")}</tr>`).join("")}</tbody></table></div></details>` : ""}</section>`)}
-    ${aspirant ? "" : partie("contributions", `${aspirant ? "" : `<section class="carte"><h2>Mes contributions en ${annee}</h2>${!m ? nonRelie : `
-      <div class="grille"><div class="stat"><b>${total("Cotisation")}</b><span>Cotisations mensuelles · ${points("Cotisation")} points</span></div><div class="stat"><b>${total("Don spécial")}</b><span>Dons spéciaux · ${points("Don spécial")} points</span></div><div class="stat"><b>${total("Cotisation exceptionnelle")}</b><span>Cotisations exceptionnelles · ${points("Cotisation exceptionnelle")} points</span></div></div>
-      <p class="aide">Repères : un mois enregistré ou un don spécial / une cotisation exceptionnelle enregistré = un point. Aucun barème de mérite.</p>${graphColonnes({ titre: `Cotisation par mois, ${annee} (FCFA)`, valeurs: parMois, repere: attendu, fmt: (v) => argent(v) })}
-      <details><summary>Historique de mes contributions</summary>${miennes.length ? `<ul class="liste">${miennes.map((o) => ligneOp(o, false)).join("")}</ul>` : `<p class="vide">Aucune contribution enregistrée.</p>`}</details>`}</section>`}`)}
-    ${partie("presence", `<section class="carte"><h2>Ma présence aux rencontres</h2>${!m ? nonRelie : !pointes.length ? `<p class="vide">Aucune rencontre pointée pour l'instant.</p>` : `
-      <div class="presence">${anneau(taux, `Présent à ${nbP} rencontres sur ${pointes.length}`)}<p><b>${nbP} sur ${pointes.length}</b> rencontres pointées${m.adhesion ? " depuis votre entrée" : ""}.</p></div>
-      ${graphColonnes({ titre: `Rencontres suivies par mois, ${annee}`, valeurs: presMois.map((l) => l.filter(present).length), fmt: String, detail: (i) => presMois[i].length ? `${presMois[i].filter(present).length} sur ${presMois[i].length}` : "aucune rencontre pointée" })}
-      <details><summary>Dernières rencontres</summary><ul class="liste">${pointes.slice(0, 10).map((e) => `<li class="ligne"><div class="ligne-corps"><p class="ligne-titre">${esc(e.titre)}</p><p class="ligne-sous">${dateCourte(e.date)}</p></div><span class="etiquette ${present(e) ? "" : "gris"}">${present(e) ? "Présent" : "Absent"}</span></li>`).join("")}</ul></details>`}</section>
-    <section class="carte"><h2>Mon parcours de formation</h2>${parcours.length ? `<ul class="barres">${parcours.map((i) => `<li><span class="b-lib">${esc(D.programmes.find((p) => p.id === i.programme_id)?.nom || "Programme")} · ${esc(i.statut)}</span><span class="b-val">${i.progression || 0} %</span><span class="b-fond"><i style="width:${i.progression || 0}%"></i></span></li>`).join("")}</ul>` : `<p class="vide">Aucune inscription à un programme.</p>`}</section>`)}
+        <p class="actions-media"><button class="btn" type="submit">${faite ? "Mettre à jour mon bilan" : "Enregistrer mon bilan"}</button>${D.bilans.length ? `<button type="button" class="btn btn-ghost" data-act="effacer-bilans">Effacer tous mes bilans</button>` : ""}</p>
+        <p class="prive">${icone("cadenas")}<span>Vous seul voyez ces bilans dans l'application. Ni le Leader, ni les administrateurs, ni les responsables n'y ont accès. C'est un repère personnel, pas un avis médical.</span></p></form></details>`;
+  const signaux = `<section class="carte"><h2>Mes signaux</h2><ul class="signaux">${aspirant ? "" : signal(m ? signalCotisation(miennes,m)[0] : "gris", "Cotisation", m ? signalCotisation(miennes,m)[1] : "Fiche non reliée")}${signal(sigP[0], "Présence", sigP[1])}${etats.join("")}</ul>${dernier && dernier.mental && dernier.mental <= 2 ? `<div class="message-apercu">Votre dernier bilan montre une période difficile. Vous n'êtes pas seul : parlez-en à une personne de confiance ou à un professionnel de santé. En cas de danger immédiat, appelez les secours de votre pays.</div>` : ""}</section>`;
+  const evolution = `<section class="carte"><h2>Mon évolution</h2><div class="courbes">${DOMAINES.map(([k, l]) => graphCourbe(k, l)).join("")}</div>
+      ${D.bilans.length ? `<details><summary>Tableau de mes bilans</summary><div class="tableau"><table><thead><tr><th>Semaine</th>${DOMAINES.map(([, l]) => `<th>${l}</th>`).join("")}</tr></thead><tbody>${[...D.bilans].reverse().map((b) => `<tr><td>${dateCourte(b.semaine)}</td>${DOMAINES.map(([k]) => `<td>${b[k] || "–"}</td>`).join("")}</tr>`).join("")}</tbody></table></div></details>` : ""}</section>`;
+  const etapes = aspirant && m ? [["Début du parcours", m.admission_debut && dateCourte(m.admission_debut), "À renseigner"], ["Participation, quatre mois", m.participation_validee && "Validée", "À valider"], ["Formation de base", m.formation_base_validee && "Validée", "À valider"], ["Entretien avec le comité", m.entretien_comite && dateCourte(m.entretien_comite), "À planifier"]] : [];
+  return `<div class="tete-page"><h1>Mon espace</h1>${["contributions", "presence"].includes(ong) ? `<select id="esp-annee" aria-label="Année">${annees.map((a) => `<option ${a === annee ? "selected" : ""}>${a}</option>`).join("")}</select>` : ""}</div>
+    <section class="identite">${m ? pastille(m) : `<span class="pastille">${esc(qui[0].toUpperCase())}</span>`}<div><b>${esc(qui)}</b><small>${[m?.statut || ROLES[role()], m?.matricule].filter(Boolean).map(esc).join(" · ")}</small></div>${m && voit("carte") ? `<button type="button" class="btn btn-contour-clair" data-act="aller" data-v="carte">${icone("carte")}<span>Ma carte</span></button>` : ""}</section>
+    <div class="sous-onglets defile" role="group" aria-label="Parties de mon espace">${onglets.map(([k, l]) => `<button type="button" class="${k === ong ? "actif" : ""}" data-act="onglet-espace" data-v="${k}" aria-pressed="${k === ong}">${l}</button>`).join("")}</div>
+    ${partie("bilan", `${etapes.length ? `<section class="carte"><h2>Parcours aspirant</h2><ol class="etapes">${etapes.map(([l, ok, non], i) => `<li class="${ok ? "ok" : ""}"><span aria-hidden="true">${ok ? icone("coche") : i + 1}</span><div><b>${l}</b><small>${ok || non}</small></div></li>`).join("")}</ol><p class="aide">Le comité décide après l'entretien. Aucune cotisation obligatoire avant validation.</p></section>` : ""}
+    <div class="duo"><div class="pile">${faite ? signaux + formBilan : formBilan + signaux}</div><div class="pile">${evolution}</div></div>`)}
+    ${aspirant ? "" : partie("contributions", `<section class="carte"><h2>Mes contributions en ${annee}</h2>${!m ? nonRelie : `
+      <ul class="cumuls">${[["Cotisation", "Cotisations mensuelles", "mois"], ["Don spécial", "Dons spéciaux", "don"], ["Cotisation exceptionnelle", "Cotisations exceptionnelles", "versement"]].map(([c, l, u]) => `<li><span>${l}<small>${points(c)} ${u === "mois" || points(c) < 2 ? u : u + "s"} · ${pluriel(points(c), "point")}</small></span><b>${total(c)}</b></li>`).join("")}</ul>
+      ${graphColonnes({ titre: `Cotisation par mois, ${annee} (FCFA)`, valeurs: parMois, repere: attendu, fmt: (v) => argent(v) })}
+      <p class="aide">Un mois payé, un don ou une cotisation exceptionnelle enregistré = un point. Aucun barème de mérite.</p>
+      <details><summary>Historique de mes contributions</summary>${miennes.length ? `<ul class="liste compacte">${miennes.map((o) => ligneOp(o, false)).join("")}</ul>` : `<p class="vide">Aucune contribution enregistrée.</p>`}</details>`}</section>`)}
+    ${partie("presence", `<div class="duo"><section class="carte"><h2>Ma présence aux rencontres</h2>${!m ? nonRelie : !pointes.length ? etatVide("agenda", "Aucune rencontre pointée pour l'instant.") : `
+      <div class="presence">${anneau(taux, `Présent à ${nbP} rencontres sur ${pointes.length}`)}<p><b>${nbP} sur ${pointes.length}</b>rencontres pointées${m.adhesion ? " depuis votre entrée" : ""}</p></div>
+      <h3>Rencontres de ${annee}</h3>${deLAnnee.length ? frise(deLAnnee.slice(0, 24).reverse(), present) : `<p class="aide">Aucune rencontre pointée en ${annee}.</p>`}
+      <details><summary>Dernières rencontres</summary><ul class="liste compacte">${pointes.slice(0, 10).map((e) => `<li class="ligne">${blocDate(e.date)}<div class="ligne-corps"><p class="ligne-titre">${esc(e.titre)}</p></div><span class="etiquette ${present(e) ? "mission" : "gris"}">${present(e) ? "Présent" : "Absent"}</span></li>`).join("")}</ul></details>`}</section>
+    <section class="carte"><h2>Mon parcours de formation</h2>${parcours.length ? `<ul class="barres">${parcours.map((i) => `<li><span class="b-lib">${esc(D.programmes.find((p) => p.id === i.programme_id)?.nom || "Programme")} · ${esc(i.statut)}</span><span class="b-val">${i.progression || 0} %</span><span class="b-fond"><i style="width:${i.progression || 0}%"></i></span></li>`).join("")}</ul>` : etatVide("programmes", "Aucune inscription à un programme.", voit("programmes") ? `<button class="btn btn-ghost" data-act="aller" data-v="programmes">Voir les programmes</button>` : "")}</section></div>`)}
     ${m ? partie("assistance", aidesPersonnelles(m)) : ""}`;
 }
 async function enregistrerBilan(form) {
@@ -1398,12 +1412,12 @@ function ficheMembre(id) {
       <div>${m.actif === false ? '<span class="etiquette gris">Archivé</span>' : ""}<p class="ligne-sous">${esc(m.implantation || "")}</p></div></div>
     <dl class="fiche">${infos.map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join("")}</dl>
     <p style="display:flex;gap:.4rem;flex-wrap:wrap;margin-top:1rem">
-      ${m.telephone ? `<a class="btn btn-sm btn-wa" href="${lienWa(m.telephone, "")}" target="_blank" rel="noopener">WhatsApp</a><a class="btn btn-sm btn-ghost" href="tel:${esc(String(m.telephone).replace(/\s/g, ""))}">📞 Appeler</a>` : ""}
-      <button type="button" class="btn btn-sm btn-ghost" data-act="affiche" data-id="${m.id}">🎂 Affiche</button>
-      ${peut("membres") || profil.membre_id === m.id ? `<button type="button" class="btn btn-sm btn-ghost" data-act="carte-membre" data-id="${m.id}">🪪 Carte</button>` : ""}
+      ${m.telephone ? `<a class="btn btn-sm btn-wa" href="${lienWa(m.telephone, "")}" target="_blank" rel="noopener">WhatsApp</a><a class="btn btn-sm btn-ghost" href="tel:${esc(String(m.telephone).replace(/\s/g, ""))}">${icone("telephone")} Appeler</a>` : ""}
+      <button type="button" class="btn btn-sm btn-ghost" data-act="affiche" data-id="${m.id}">${icone("anniversaires")} Affiche</button>
+      ${peut("membres") || profil.membre_id === m.id ? `<button type="button" class="btn btn-sm btn-ghost" data-act="carte-membre" data-id="${m.id}">${icone("carte")} Carte</button>` : ""}
       ${peut("admin")?`<button type="button" class="btn btn-sm" data-act="admission" data-id="${m.id}">Parcours d’admission</button>`:""}
-      ${peut("membres") ? `<button type="button" class="btn btn-sm btn-ghost" data-act="photo" data-id="${m.id}">📷 Photo</button>
-        <button type="button" class="btn btn-sm btn-ghost" data-act="lien-fiche" data-id="${m.id}">🔗 Lien « Complète ta fiche »</button>
+      ${peut("membres") ? `<button type="button" class="btn btn-sm btn-ghost" data-act="photo" data-id="${m.id}">${icone("image")} Photo</button>
+        <button type="button" class="btn btn-sm btn-ghost" data-act="lien-fiche" data-id="${m.id}">${icone("lien")} Lien « Complète ta fiche »</button>
         <button type="button" class="btn btn-sm" data-act="edit-membre" data-id="${m.id}">Modifier</button>` : ""}
     </p>`);
 }
@@ -1748,13 +1762,13 @@ async function voirAffiche(id) {
     const cv = await dessinerAffiche(m); cv.className = "apercu-affiche";
     const nom = `Anniversaire-${(m.prenoms || "").split(" ")[0]}-${m.nom}.png`.replace(/\s+/g, "-");
     $("#fenetre-corps").innerHTML = ""; $("#fenetre-corps").appendChild(cv);
-    $("#fenetre-corps").insertAdjacentHTML("beforeend", `<p style="display:flex;gap:.5rem;flex-wrap:wrap;margin-top:.8rem"><button type="button" class="btn btn-wa" id="af-part">Partager (WhatsApp…)</button><button type="button" class="btn btn-ghost" id="af-dl">⬇ Télécharger</button></p><p class="aide">Sur téléphone, « Partager » ouvre WhatsApp avec l'image. Sinon, téléchargez-la puis envoyez-la.</p>`);
+    $("#fenetre-corps").insertAdjacentHTML("beforeend", `<p style="display:flex;gap:.5rem;flex-wrap:wrap;margin-top:.8rem"><button type="button" class="btn btn-wa" id="af-part">Partager (WhatsApp…)</button><button type="button" class="btn btn-ghost" id="af-dl">${icone("telecharger")} Télécharger</button></p><p class="aide">Sur téléphone, « Partager » ouvre WhatsApp avec l'image. Sinon, téléchargez-la puis envoyez-la.</p>`);
     $("#af-part").onclick = () => exporterImage(cv, nom, true); $("#af-dl").onclick = () => exporterImage(cv, nom, false);
   } catch (e) { erreur(e, "Création de l'affiche"); }
 }
 async function voirCarte(id) {
   const m = membre(id); if (!m) return;
-  fenetreInfo(`Carte — ${nomComplet(m)}`, `<canvas id="cv-fen" class="apercu-carte"></canvas><p style="display:flex;gap:.5rem;flex-wrap:wrap;margin-top:.8rem"><button type="button" class="btn btn-or" id="ca-dl">⬇ Télécharger</button><button type="button" class="btn btn-ghost" id="ca-part">Partager</button></p>`);
+  fenetreInfo(`Carte — ${nomComplet(m)}`, `<canvas id="cv-fen" class="apercu-carte"></canvas><p style="display:flex;gap:.5rem;flex-wrap:wrap;margin-top:.8rem"><button type="button" class="btn btn-or" id="ca-dl">${icone("telecharger")} Télécharger</button><button type="button" class="btn btn-ghost" id="ca-part">Partager</button></p>`);
   const cv = await dessinerCarte(m, $("#cv-fen")); const nom = `Carte-SDE-${m.matricule || m.nom}.png`.replace(/\s+/g, "-");
   $("#ca-dl").onclick = () => exporterImage(cv, nom, false); $("#ca-part").onclick = () => exporterImage(cv, nom, true);
 }
@@ -2028,9 +2042,9 @@ document.addEventListener("click", async (ev) => {
   const onglet = ev.target.closest("#onglets button, #barre-bas button[data-vue], #panneau-plus button[data-vue]"); if (onglet) return aller(onglet.dataset.vue);
   if (ev.target.closest("#btn-plus")) return ouvrirPlus(true);
   if (ev.target.closest("#plus-fermer") || ev.target.id === "panneau-plus") return ouvrirPlus(false);
-  document.querySelectorAll("details.menu-actions[open]").forEach((d) => { if (!d.contains(ev.target) || ev.target.closest(".menu-liste button")) d.open = false; });
+  document.querySelectorAll("details.menu-actions[open]").forEach((d) => { if (!d.contains(ev.target) || ev.target.closest(".menu-liste button, .menu-liste a")) d.open = false; });
   const el = ev.target.closest("[data-act]"); if (!el) return;
-  if (el.tagName === "LI" && ev.target.closest("a, button") && !ev.target.closest("a, button").dataset.act) return;
+  if (el.tagName === "LI" && (ev.target.closest("summary") || ev.target.closest("a, button") && !ev.target.closest("a, button").dataset.act)) return;
   const id = el.dataset.id;
   const A = {
     "mfa-reessayer": () => demarrerSession(session),
@@ -2107,7 +2121,15 @@ document.addEventListener("click", async (ev) => {
     "wa-res": () => { const r = D.ressources.find((x) => x.id === id); if (r) window.open(lienWaLibre(texteRes(r)), "_blank", "noopener"); },
     "wa-prog": () => { const p = D.programmes.find((x) => x.id === id); if (p) window.open(lienWaLibre([`🎓 ${p.nom}`, p.description, p.debut && `Début : ${dateFr(p.debut)}`, `— ${C().nom}`].filter(Boolean).join("\n")), "_blank", "noopener"); },
     lire: () => lire(id),
-    "voir-passes": () => { filtres.agenda.passes = true; rendre(); },
+    "voir-passes": () => { filtres.agenda.passes = true; rendre(); }, "voir-avenir": () => { filtres.agenda.tout = true; rendre(); },
+    "onglet-page": () => { const { p, v } = el.dataset; filtres[p].onglet = v; rendre(); $(`[data-act="onglet-page"][data-v="${v}"]`)?.focus(); },
+    "mois-agenda": () => { filtres.agenda.mois = decalerMois(filtres.agenda.mois, Number(el.dataset.v)); rendre(); $(`[data-act="mois-agenda"][data-v="${el.dataset.v}"]`)?.focus(); },
+    "jour-agenda": () => { const v = el.dataset.v; filtres.agenda.jour = filtres.agenda.jour === v ? null : v || null; rendre(); $(v ? `[data-act="jour-agenda"][data-v="${v}"]` : '[data-act="onglet-page"]')?.focus(); },
+    "mois-fin": () => { filtres.finances.mois = decalerMois(filtres.finances.mois, Number(el.dataset.v)); rendre(); $(`[data-act="mois-fin"][data-v="${el.dataset.v}"]`)?.focus(); },
+    "groupe-cotis": () => { filtres.finances.groupe = el.dataset.v; rendre(); $(`[data-act="groupe-cotis"][data-v="${el.dataset.v}"]`)?.focus(); },
+    "mois-anniv": () => { filtres.anniversaires.mois = Number(el.dataset.v); rendre(); $(`[data-act="mois-anniv"][data-v="${el.dataset.v}"]`)?.focus(); },
+    "type-biblio": () => { filtres.biblio.type = el.dataset.v; rendre(); $(`[data-act="type-biblio"][data-v="${CSS.escape(el.dataset.v)}"]`)?.focus(); },
+    "basculer-priere": () => { const o = filtres.prieres.ouvert = !filtres.prieres.ouvert; $("#depot-priere").hidden = !o; el.setAttribute("aria-expanded", String(o)); if (o) $("#pr-sujet").focus(); },
     "je-prie": async () => {
       const moi = D.priants.some((x) => x.priere_id === id && x.compte === session.user.id);
       try { const r = moi ? await sb.from("priants").delete().eq("priere_id", id).eq("compte", session.user.id) : await sb.from("priants").insert({ priere_id: id }); if (r.error) throw r.error; await relire(["priants"]); rendre(); if (!moi) toast("Merci ! Que Dieu exauce. 🙏"); } catch (e) { erreur(e, "Enregistrement"); }
@@ -2154,7 +2176,6 @@ document.addEventListener("change", (ev) => {
   if (t.id === "f-statut") { filtres.membres.statut = t.value; rendre(); $("#"+t.id)?.focus(); }
   if (t.id === "f-impl") { filtres.membres.implantation = t.value; rendre(); $("#"+t.id)?.focus(); }
   if (t.id === "f-archives") { filtres.membres.archives = t.checked; rendre(); $("#"+t.id)?.focus(); }
-  if (t.id === "r-type") { filtres.biblio.type = t.value; rendre(); }
   if (t.id === "esp-annee") { filtres.espace.annee = t.value; rendre(); }
   if (t.id === "fin-mois" && t.value) { filtres.finances.mois = t.value; rendre(); }
   if (t.id === "notif-matin" || t.id === "notif-rencontres") reglerNotifs();
@@ -2202,7 +2223,7 @@ document.addEventListener("submit", async (ev) => {
     ev.preventDefault(); const sujet = f.elements.sujet.value.trim(); if (!sujet) return;
     try {
       const { error } = await sb.from("prieres").insert({ sujet, nom_affiche: f.elements.anonyme.checked ? null : (profil.nom || nomComplet(membre(profil.membre_id)) || "Un membre") }); if (error) throw error;
-      await relire(["prieres"]); rendre(); toast("Votre sujet a été déposé. La famille prie avec vous. 🙏");
+      await relire(["prieres"]); Object.assign(filtres.prieres, { ouvert: false, onglet: "cours" }); rendre(); toast("Votre sujet a été déposé. La famille prie avec vous. 🙏");
     } catch (e) { erreur(e, "Dépôt"); }
   }
   if (f.id === "form-mouvement") {

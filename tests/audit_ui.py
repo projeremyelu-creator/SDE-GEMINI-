@@ -68,7 +68,7 @@ with contextlib.ExitStack() as stack:
             checks.append((name,bool(success))); print(("PASS " if success else "FAIL ")+name)
         html = (ROOT / "index.html").read_text(encoding="utf-8")
         worker = (ROOT / "sw.js").read_text(encoding="utf-8")
-        for asset in ["styles.css?v=13.2", "app.js?v=13.2"]:
+        for asset in ["styles.css?v=14.0", "app.js?v=14.0"]:
             check(f"Ressource versionnée et précachée {asset}", asset in html and asset in worker)
         for w in [320,390,768,1440]:
             ctx,page=new_page(w)
@@ -109,7 +109,7 @@ with contextlib.ExitStack() as stack:
                 page.locator("#fin-mois").fill("2026-12")
                 check(f"Décembre 2026 : aucune échéance {w}",page.get_by_text("0 sur 0 membres exigibles",exact=False).count()==1)
                 page.locator("#fin-mois").fill("2027-01")
-                page.get_by_text("Partiel : 500 FCFA",exact=True).wait_for()
+                page.get_by_role("button",name="Cotisations",exact=True).click(); page.get_by_text("Partiel : 500 FCFA",exact=True).wait_for()
                 check(f"Cotisation partielle non à jour {w}",page.get_by_text("0 sur 1 membres exigibles à jour",exact=False).count()==1)
             page.evaluate("location.hash='membres'");page.locator("#f-q").wait_for()
             check(f"accès fiche au clavier {w}",page.get_by_role("button",name="Voir la fiche de Camille DEMO").count()==1)
@@ -124,7 +124,7 @@ with contextlib.ExitStack() as stack:
                 check(f"Membres : compteur de filtres et focus gardé {w}",page.locator("#f-filtres .compteur").inner_text().startswith("1") and page.evaluate("document.activeElement.id")=="f-completude")
                 page.screenshot(path=str(CAPTURES / f"membres-{w}.png"),full_page=True)
                 check(f"Filtre fiches incomplètes {w}",page.locator("#contenu").get_by_role("button",name="Voir la fiche de Alex EXEMPLE",exact=True).count()==1 and page.locator("#contenu").get_by_role("button",name="Voir la fiche de Camille DEMO",exact=True).count()==0)
-                page.locator(".menu-actions summary").click()
+                page.locator(".tete-page .menu-actions summary").click()
                 check(f"Menu Exporter entièrement à l'écran {w}",page.evaluate("()=>{const r=document.querySelector('.menu-liste').getBoundingClientRect();return r.left>=0&&r.right<=innerWidth}"))
                 with page.expect_download() as d: page.get_by_role("button",name="Exporter la sélection").click()
                 txt=pathlib.Path(d.value.path()).read_text(encoding="utf-8-sig")
@@ -146,10 +146,10 @@ with contextlib.ExitStack() as stack:
             ctx,page=new_page(390); page.goto(base+"?connecte&tresorier#accueil")
             page.locator('#barre-bas button[data-vue="finances"]').click()
             check("Soldes séparés par devise",page.get_by_role("heading",name="Bilan EUR").count()==1 and page.get_by_role("heading",name="Bilan FCFA").count()==1)
-            page.get_by_role("button",name="Historique",exact=True).first.click()
+            page.get_by_role("button",name="Cotisations",exact=True).click(); page.get_by_role("button",name="Historique",exact=True).first.click()
             check("Historique individuel des cotisations",page.get_by_role("dialog",name="Historique des cotisations").count()==1)
             page.get_by_role("button",name="Fermer",exact=True).click()
-            page.locator(".menu-actions summary").click()
+            page.locator(".tete-page .menu-actions summary").click()
             with page.expect_download() as csv:
                 page.get_by_role("button",name="Exporter "+str(__import__("datetime").date.today().year)+" (CSV)").click()
             lignes=pathlib.Path(csv.value.path()).read_text(encoding="utf-8-sig")
@@ -217,7 +217,7 @@ with contextlib.ExitStack() as stack:
             check("Nettoyage du fichier après échec de la fiche",page.evaluate("window.mockCalls.some(x=>x.action==='remove' && x.bucket==='bibliotheque')"))
             page.get_by_role("button",name="Annuler",exact=True).click()
             page.screenshot(path=str(CAPTURES/"bibliotheque-390.png"),full_page=True)
-            page.get_by_role("button",name="▶ Lire / télécharger",exact=True).first.click()
+            page.get_by_role("button",name="Lire / télécharger",exact=True).first.click()
             page.get_by_role("link",name="Télécharger le fichier",exact=True).wait_for()
             check("Lecture privée et téléchargement disponibles",page.get_by_role("link",name="Ouvrir le fichier",exact=True).count()==1)
             page.get_by_role("button",name="Fermer",exact=True).click()
@@ -259,7 +259,7 @@ with contextlib.ExitStack() as stack:
             # Leader : journal, modification, identité, coupure de réseau
             ctx,page=new_page(390); page.goto(base+"?connecte#finances"); page.get_by_role("heading",name="Finances").wait_for()
             check("Chaque opération du mois est modifiable",page.locator('[data-act="edit-op"]').count()==page.evaluate("D.operations.length"))
-            page.locator(".menu-actions summary").click(); page.get_by_role("button",name="Journal des opérations").click(); page.get_by_text("Modification par Leader Démo").wait_for()
+            page.locator(".tete-page .menu-actions summary").click(); page.get_by_role("button",name="Journal des opérations").click(); page.get_by_text("Modification par Leader Démo").wait_for()
             check("Journal avec avant et après",page.get_by_text("Avant :",exact=False).count()==1); page.get_by_role("button",name="Fermer",exact=True).click()
             page.evaluate("gererCompte('demande')")
             check("E-mail non vérifié signalé, fiche non présélectionnée",page.locator("#fenetre").get_by_text("E-mail non vérifié").count()==1 and page.locator("#cp-m").input_value()=="")
@@ -285,6 +285,29 @@ with contextlib.ExitStack() as stack:
             page.evaluate("window.tableEnPanne='annonces';synchroniser(true)"); page.wait_for_timeout(300)
             check("Une table en panne ne vide pas l'écran",page.get_by_role("heading",name="Finances").count()==1 and page.get_by_text("Une partie des données",exact=False).first.is_visible())
             ctx.close()
+        # V14 : pages, onglets, graphiques et menus de ligne
+        for w in [320,390,820,1366]:
+            ctx,page=new_page(w); err=[]; page.on("pageerror",lambda e:err.append(str(e))); page.goto(base+"?connecte#agenda"); page.locator(".cal-grille").wait_for()
+            large=lambda:page.evaluate("document.documentElement.scrollWidth<=innerWidth")
+            petits=lambda:page.evaluate("[...document.querySelectorAll('#contenu button,#contenu a.btn,#contenu summary')].filter(e=>e.offsetParent&&!e.closest('.ligne.cliquable .ligne-corps')&&e.getBoundingClientRect().height<43.5).map(e=>e.outerHTML.slice(0,90))")
+            page.locator(".cal-j.plein").first.click(); check(f"V14 agenda : un jour choisi filtre la liste {w}",page.locator('.cal-j[aria-pressed="true"]').count()==1 and page.get_by_role("button",name="Tout afficher").count()==1)
+            page.get_by_role("button",name="Tout afficher").click(); titre=page.locator(".cal-tete h2").inner_text(); page.get_by_role("button",name="Mois suivant").click(); check(f"V14 agenda : mois suivant et focus {w}",page.locator(".cal-tete h2").inner_text()!=titre and page.evaluate("document.activeElement.getAttribute('aria-label')")=="Mois suivant")
+            page.locator(".evt .menu-actions summary").last.click(); check(f"V14 menu de ligne à l'écran {w}",page.evaluate("(()=>{const r=document.querySelector('details[open] .menu-liste').getBoundingClientRect();return r.left>=0&&r.right<=innerWidth&&r.width>120})()"))
+            page.locator("h1").click(); check(f"V14 menu refermé au clic ailleurs {w}",page.locator("details.menu-actions[open]").count()==0)
+            for vue,ongs in {"membres":[],"agenda":["avenir","passes"],"anniversaires":[],"prieres":["exaucees","cours"],"annonces":[],"bibliotheque":[],"programmes":[],"organisation":["stats","structure"],"finances":["cotisations","operations","assistance","bilan"],"espace":[],"carte":[],"reglages":[]}.items():
+                page.evaluate("v=>aller(v)",vue); page.wait_for_timeout(60)
+                for o in ongs or [None]:
+                    if o: page.locator(f'[data-act="onglet-page"][data-v="{o}"]').click()
+                    check(f"V14 {vue} {o or ''} : largeur, zones de 44 px {w}",large() and not petits())
+                    if petits(): print(petits()[:3])
+            page.evaluate("aller('prieres')"); page.locator("#btn-priere").click(); check(f"V14 prières : dépôt ouvert et champ prêt {w}",page.locator("#pr-sujet").is_visible() and page.evaluate("document.activeElement.id")=="pr-sujet")
+            page.evaluate("aller('anniversaires')"); page.locator('[data-act="mois-anniv"]').first.click(); check(f"V14 anniversaires : mois choisi {w}",page.locator('[data-act="mois-anniv"][aria-pressed="true"]').get_attribute("data-v")=="0" and "Janvier" in page.locator(".duo .mois-titre").inner_text())
+            page.evaluate("aller('finances')"); page.locator(".graph.double .g-mark").first.focus(); check(f"V14 finances : valeurs au clavier et tableau {w}",page.locator(".graph.double .g-info").first.inner_text().startswith("Janvier") and page.locator(".graph.double table").count()>=1)
+            check(f"V14 aucune erreur JavaScript {w}",not err); print(err[:2]) if err else None; ctx.close()
+        ctx,page=new_page(390); page.goto(base+"?connecte&membre#agenda"); page.locator(".cal-grille").wait_for()
+        for v in ["agenda","programmes","annonces","bibliotheque","organisation","membres"]:
+            page.evaluate("v=>aller(v)",v); check(f"V14 membre sans action de gestion : {v}",page.locator('#contenu [data-act^="edit-"],#contenu [data-act^="ajout-"],#contenu [data-act="pointer"],#contenu [data-act="inscrits"]').count()==0)
+        ctx.close()
         browser.close()
         print(f"{sum(v for _,v in checks)}/{len(checks)} vérifications réussies.")
         if not BASELINE and not all(v for _,v in checks):sys.exit(1)
