@@ -16,7 +16,7 @@ En ligne : https://gestion.mouvement-sde.org (ancienne adresse : https://projere
 | **Anniversaires** | Anniversaire du mouvement, 30 prochains jours, calendrier de l'année, vœux WhatsApp, **affiche d'anniversaire** générée automatiquement, lien **« Complète ta fiche »** pour les fiches incomplètes |
 | **Agenda** | Événements, **pointage des présences** (membres et visiteurs), assiduité, membres à recontacter, export vers l'agenda du téléphone |
 | **Prières** | Mur de prières : sujets (anonymes ou non), « Je prie », prières exaucées et témoignages |
-| **Mon espace** | Espace privé de chaque compte : signaux, cotisations mensuelles, dons spéciaux, cotisations exceptionnelles, présence aux rencontres, bilans hebdomadaires (spirituel, physique, mental, académique, financier) en courbes, parcours de formation |
+| **Mon espace** | Espace privé de chaque compte : aperçu à organiser soi-même, roue de vie, bilans hebdomadaires (y compris des semaines passées), objectifs, carnet, présence, contributions, fiche modifiable par son titulaire, assistance. Objectifs et carnet (`objectifs_personnels`, `carnet_personnel`) ne sont lisibles que par leur auteur |
 | **Finances** | Réservées au Leader et à la SG / TG : cotisations par mois et par membre, relance WhatsApp, offrandes, dîmes, dons, dépenses, moyens de paiement, bilans mensuel et annuel, export CSV, journal de toutes les actions |
 | **Bibliothèque** | Enseignements, livres, audios, vidéos ; lecture dans l'application (YouTube, Google Drive, fichiers audio et vidéo) |
 | **Programmes** | Soldier's Academy, ALPHA 12, Love School, IN FIRE : inscriptions, statut et progression |
@@ -44,7 +44,7 @@ Les adresses des propriétaires du mouvement deviennent administrateur automatiq
 
 Le mode hors connexion garde les fichiers publics de l’interface. Les données des membres, les contributions, les prières et les profils nécessitent une connexion pour être chargés. Pendant une coupure, les données déjà affichées et la saisie en cours restent à l’écran, sans être enregistrées sur l’appareil.
 
-Tests des droits : `psql -f tests/droits_base.sql`, puis la migration `20261228210000`, puis `tests/droits.sql`, sur une base PostgreSQL locale vide. Pour la V13 : même base, migration `20261230130000`, puis `tests/droits_v13.sql` (colonne `membres.anniv` à ajouter d'abord).
+Tests des droits : `psql -f tests/droits_base.sql`, puis la migration `20261228210000`, puis `tests/droits.sql`, sur une base PostgreSQL locale vide. Pour la V13 : même base, migration `20261230130000`, puis `tests/droits_v13.sql` (colonne `membres.anniv` à ajouter d'abord). Pour la V16 : même base, migration `20261231020000`, puis `tests/droits_v16.sql` (colonnes de `membres` à ajouter d'abord).
 
 ## Les rappels
 

@@ -1,0 +1,35 @@
+-- Mon espace V16 : à lancer après droits_base.sql, les migrations 20261228210000 et 20261231020000.
+\set ON_ERROR_STOP on
+create temp table r(ok boolean, nom text); grant all on r to authenticated, anon;
+create function pg_temp.moi(i int) returns void language sql as $$ select set_config('request.uid','00000000-0000-4000-8000-00000000000'||i,false) $$;
+create function pg_temp.v(nom text, ok boolean) returns void language sql as $$ insert into r values (coalesce(ok,false), nom) $$;
+create function pg_temp.refuse(nom text, q text, motif text) returns void language plpgsql as $$ begin execute q; insert into r values (false, nom); exception when others then insert into r values (sqlerrm ~ motif, nom||' ['||sqlerrm||']'); end $$;
+alter table public.profils disable trigger user;
+update public.profils p set role = v.r, membre_id = ('10000000-0000-4000-8000-00000000000'||v.i)::uuid from (values (1,'admin'),(4,'responsable'),(5,'membre'),(6,'aspirant'),(7,'attente'),(8,'membre')) v(i,r) where p.id = ('00000000-0000-4000-8000-00000000000'||v.i)::uuid;
+alter table public.profils enable trigger user;
+update public.membres set email='m8@example.invalid', statut='Membre' where nom='M8'; update public.membres set statut='Membre', matricule='A1' where nom='M5';
+set role authenticated; select pg_temp.moi(5);
+insert into public.objectifs_personnels(titre,domaine,cible) values ('Lire','spirituel',10);
+insert into public.carnet_personnel(texte,type) values ('Privé','Prière');
+update public.objectifs_personnels set fait=3;
+select pg_temp.v('Auteur : crée, lit, modifie', (select fait from public.objectifs_personnels)=3 and (select count(*) from public.carnet_personnel)=1);
+select pg_temp.refuse('Objectif au nom d''autrui refusé', $$insert into public.objectifs_personnels(compte,titre,domaine) values ('00000000-0000-4000-8000-000000000008','x','mental')$$, 'row-level');
+select pg_temp.refuse('Note au nom d''autrui refusée', $$insert into public.carnet_personnel(compte,texte) values ('00000000-0000-4000-8000-000000000008','x')$$, 'row-level');
+select pg_temp.refuse('Transfert à autrui refusé', $$update public.carnet_personnel set compte='00000000-0000-4000-8000-000000000008'$$, 'row-level');
+select pg_temp.refuse('Domaine inconnu refusé', $$insert into public.objectifs_personnels(titre,domaine) values ('x','autre')$$, 'check');
+select public.modifier_ma_fiche('{"telephone":"0700000000","quartier":"Cocody","anniv":"02-29","annee":"2000","statut":"Leader","matricule":"PIRATE","nom":"X"}');
+select pg_temp.refuse('Adresse d''un autre membre refusée', $$select public.modifier_ma_fiche('{"email":"M8@example.invalid"}')$$, 'ne peut pas');
+select pg_temp.refuse('Adresse du Leader refusée', $$select public.modifier_ma_fiche('{"email":"leader@example.invalid"}')$$, 'ne peut pas');
+select pg_temp.refuse('Date impossible refusée', $$select public.modifier_ma_fiche('{"anniv":"02-31"}')$$, 'date');
+select pg_temp.moi(1); select pg_temp.v('Le Leader ne lit ni objectifs ni carnet', (select count(*) from public.objectifs_personnels)+(select count(*) from public.carnet_personnel)=0);
+update public.carnet_personnel set texte='lu'; delete from public.objectifs_personnels;
+select pg_temp.moi(4); select pg_temp.v('Le responsable non plus', (select count(*) from public.objectifs_personnels)+(select count(*) from public.carnet_personnel)=0);
+select pg_temp.moi(8); select pg_temp.v('Un autre membre non plus', (select count(*) from public.objectifs_personnels)+(select count(*) from public.carnet_personnel)=0);
+select pg_temp.moi(6); insert into public.carnet_personnel(texte) values ('Aspirant'); select pg_temp.v('Aspirant : son carnet', (select count(*) from public.carnet_personnel)=1);
+select pg_temp.moi(7); select pg_temp.refuse('Compte en attente refusé', $$insert into public.carnet_personnel(texte) values ('x')$$, 'row-level');
+select pg_temp.refuse('En attente : fiche fermée', $$select public.modifier_ma_fiche('{}')$$, 'autorisée');
+reset role; set role anon; select pg_temp.refuse('Visiteur : table fermée', 'select * from public.carnet_personnel', 'permission'); select pg_temp.refuse('Visiteur : fonction fermée', $$select public.modifier_ma_fiche('{}')$$, 'permission'); reset role;
+select pg_temp.v('Rien modifié par autrui', (select texte from public.carnet_personnel where compte::text like '%5')='Privé' and (select count(*) from public.objectifs_personnels)=1);
+select pg_temp.v('Fiche : coordonnées seulement', (select telephone='0700000000' and quartier='Cocody' and anniv='02-29' and statut='Membre' and matricule='A1' and nom='M5' from public.membres where nom='M5'));
+select pg_temp.v('Fiches des autres intactes', (select count(*) from public.membres where telephone is not null)=1);
+select case when ok then 'PASS ' else 'FAIL ' end||nom from r; select count(*) filter (where ok)||'/'||count(*) from r;

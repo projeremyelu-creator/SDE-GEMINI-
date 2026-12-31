@@ -23,6 +23,9 @@ data.presences=[{evenement_id:'e2',membre_id:'m1'}];
 data.profils.push({id:'demande',nom:'Demandeur',email:'alex@example.invalid',role:'attente',membre_id:null,email_verifie:false,cree:'2026-12-01'});
 data.membres[1].email='alex@example.invalid'; data.membres[1].telephone='+2250100000000';
 data.bilans_personnels=[{compte:'test-local',semaine:'2026-12-07',spirituel:3,mental:4},{compte:'test-local',semaine:'2026-12-14',spirituel:4,mental:2,academique:5}];
+data.objectifs_personnels=[{id:'ob1',titre:'Lire la Bible',domaine:'spirituel',cible:3,fait:1,unite:'chapitres',echeance:datePlus(3),termine_le:null,cree:'2026-12-01'},{id:'ob2',titre:'Finir mon mémoire',domaine:'academique',cible:1,fait:1,termine_le:'2026-12-20',cree:'2026-12-02'}];
+data.carnet_personnel=[{id:'n1',type:'Prière',titre:'Ma famille',texte:'Protection et paix',reference:'Psaume 91',jour:'2026-12-20',epingle:false,exaucee_le:null,cree:'2026-12-20'},{id:'n2',type:'Note',titre:null,texte:'<b>Souffle</b> des quatre vents',jour:'2026-12-22',epingle:true,cree:'2026-12-22'}];
+const PRIVEES=['objectifs_personnels','carnet_personnel'];
 const empty=()=>({data:[],error:null}); const query=(table)=>{let filter=null, change=null, mode=null; const q={
  select(){return q},order(){return q},eq(k,v){filter=[k,v];return q},
  upsert(obj){change=obj;data[table]=(data[table]||[]).filter(x=>x.semaine!==obj.semaine).concat(obj);window.mockCalls.push({action:'upsert',table,change:obj});return Promise.resolve({data:obj,error:null})},
@@ -31,7 +34,7 @@ const empty=()=>({data:[],error:null}); const query=(table)=>{let filter=null, c
  update(obj){change=obj;mode='update';return q},
  maybeSingle(){return Promise.resolve({data:table==='push_abonnements'?(data[table]||[])[0]||null:profile,error:null})},
  single(){if(window.echecRessource && table==='ressources')return Promise.resolve({data:null,error:{message:'Échec simulé'}});let row;if(mode==='insert'){row={id:'r'+(data[table].length+1),...change};data[table].push(row);}else if(mode==='update'){row=table==='profils'?profile:data[table].find(x=>x.id===filter[1]);Object.assign(row,change);} window.mockCalls.push({action:mode,table,change}); return Promise.resolve({data:row,error:null})},
- then(ok){if(mode==='delete'&&table==='parcours_jours')data[table].length=0;if(window.tableEnPanne===table)return Promise.resolve({data:null,error:{message:'erreur serveur'}}).then(ok);return Promise.resolve({data:data[table]||[],error:null}).then(ok)}};return q};
+ then(ok){if(mode&&PRIVEES.includes(table)){window.mockCalls.push({action:mode,table,change,id:filter?.[1]});if(window.tableEnPanne===table)return Promise.resolve({data:null,error:{message:'erreur serveur'}}).then(ok);if(mode==='insert')data[table].push({id:'x'+data[table].length,compte:user.id,cree:new Date().toISOString(),epingle:false,...change});if(mode==='update')Object.assign(data[table].find(x=>x.id===filter[1]),change);if(mode==='delete')data[table]=data[table].filter(x=>x.id!==filter[1]);return Promise.resolve({data:null,error:null}).then(ok);}if(mode==='delete'&&table==='parcours_jours')data[table].length=0;if(window.tableEnPanne===table)return Promise.resolve({data:null,error:{message:'erreur serveur'}}).then(ok);return Promise.resolve({data:(data[table]||[]).map(x=>PRIVEES.includes(table)?{...x}:x),error:null}).then(ok)}};return q};
 const storage=(bucket)=>({createSignedUrls:async()=>empty(),upload:async(path,file,opts)=>{window.mockCalls.push({action:"upload",bucket,path,mime:opts.contentType,size:file.size});return {data:{path},error:null}},createSignedUrl:async(path,seconds,opts)=>({data:{signedUrl:location.origin+"/logo-sde.png?fake="+encodeURIComponent(path)},error:null}),remove:async(paths)=>{window.mockCalls.push({action:"remove",bucket,paths});return {data:[],error:null}}});
 window.supabase={createClient:()=>({from:query,rpc:async(name,args)=>{
   window.mockCalls.push({action:'rpc',name,args});
@@ -40,6 +43,7 @@ window.supabase={createClient:()=>({from:query,rpc:async(name,args)=>{
   if(name==='lire_journal_operations') return {data:[{id:1,action:'UPDATE',auteur_nom:'Leader Démo',fait_le:'2026-12-01T10:00:00Z',avant:data.operations[0],apres:{...data.operations[0],montant:900}}],error:null};
   if(name==='lire_repertoire_sde') return {data:data.membres.map(m=>m.id===profile.membre_id?m:{id:m.id,nom:m.nom,prenoms:m.prenoms,anniv:m.anniv,actif:m.actif}),error:null};
   if(name==='lire_prieres_sde') return empty();
+  if(name==='modifier_ma_fiche'){Object.assign(data.membres[0],args.p);return empty();}
   if(name==='push_abonner'){data.push_abonnements=[{endpoint:args.p_endpoint,matin:args.p_matin,rencontres:args.p_rencontres}];}
   return empty();
 },functions:{invoke:async(nom,o)=>{window.mockCalls.push({action:'fonction',nom,body:o.body});return {data:o.body.action==='cle'?{cle:'BA'}:{total:1,ok:1},error:null}}},storage:{from:storage},auth:{onAuthStateChange(fn){setTimeout(()=>fn('INITIAL_SESSION',location.search.includes('connecte')?{user}:null),0)},getSession:async()=>({data:{session:{user}}})}})};
@@ -68,7 +72,7 @@ with contextlib.ExitStack() as stack:
             checks.append((name,bool(success))); print(("PASS " if success else "FAIL ")+name)
         html = (ROOT / "index.html").read_text(encoding="utf-8")
         worker = (ROOT / "sw.js").read_text(encoding="utf-8")
-        for asset in ["styles.css?v=15.1", "app.js?v=15.1"]:
+        for asset in ["styles.css?v=16.0", "app.js?v=16.0"]:
             check(f"Ressource versionnée et précachée {asset}", asset in html and asset in worker)
         for w in [320,390,768,1440]:
             ctx,page=new_page(w)
@@ -160,7 +164,7 @@ with contextlib.ExitStack() as stack:
             check("Finances fermées au membre, renvoi vers son espace",page.evaluate("location.hash==='#espace'") and page.locator('[data-vue="finances"]').count()==0)
             check("Contribution du membre visible",page.locator("#contenu").get_by_text("500 FCFA").count()>=1)
             check("Cinq courbes et un anneau",page.locator(".graph.mini").count()==5 and page.locator(".anneau").count()==1)
-            check("Alerte d'écoute si le mental est bas",page.get_by_text("Vous n'êtes pas seul",exact=False).count()==1)
+            check("Alerte d'écoute si le mental est bas",page.locator("#esp-bilan").get_by_text("Vous n'êtes pas seul",exact=False).count()==1 and page.locator("#esp-apercu").get_by_text("Vous n'êtes pas seul",exact=False).count()==1)
             page.locator("#esp-contributions .g-mark").first.focus()
             check("Valeur lisible au clavier",page.get_by_text("Janvier :",exact=False).count()==1)
             check("Contributions ouvertes en premier, bilan masqué",page.locator("#esp-contributions").is_visible() and page.locator("#esp-bilan").is_hidden())
@@ -323,7 +327,7 @@ with contextlib.ExitStack() as stack:
             page.locator('.heros video.pret').wait_for(state="attached",timeout=8000); page.locator(".film-pause").click()
             check(f"V15 pause des images {w}",page.locator("video").count()==0 and page.get_by_role("button",name="Animer les images").count()==1 and page.evaluate("JSON.parse(localStorage.getItem(PREFS_CLE)).film===false"))
             page.get_by_role("button",name="Animer les images").click(); page.locator(".heros video").wait_for(state="attached")
-            page.evaluate("aller('espace')"); check(f"V15 bilan : un domaine à la fois {w}",page.locator("#form-bilan .echelle:visible").count()==1 and page.get_by_role("heading",name="Sentinelle, où en êtes-vous ?").count()==1)
+            page.evaluate("filtres.espace.onglet='bilan';aller('espace')"); check(f"V15 bilan : un domaine à la fois {w}",page.locator("#form-bilan .echelle:visible").count()==1 and page.get_by_role("heading",name="Sentinelle, où en êtes-vous ?").count()==1)
             page.locator("#form-bilan .echelle:visible label").nth(3).click(); page.wait_for_timeout(600)
             check(f"V15 bilan : passe au domaine suivant et garde la note {w}",page.locator("#form-bilan .echelle:visible legend").inner_text()=="Physique" and page.locator('input[name="spirituel"][value="4"]').is_checked())
             page.evaluate("aller('organisation')"); check(f"V15 nations {w}",page.locator(".nations h2").is_visible() and page.evaluate("document.documentElement.scrollWidth<=innerWidth"))
@@ -340,6 +344,49 @@ with contextlib.ExitStack() as stack:
             check(f"V15.1 « Je déclare » : lecture verticale, visible en entier {w}",page.evaluate("(()=>{const r=document.querySelector('video.lecteur').getBoundingClientRect();return r.height>r.width&&r.left>=0&&r.right<=innerWidth&&r.height<=innerHeight})()"))
             page.keyboard.press("Escape"); page.wait_for_timeout(150); check(f"V15.1 la vidéo s'arrête à la fermeture {w}",page.locator("video.lecteur").count()==0)
             page.evaluate("aller('organisation')"); check(f"V15.1 logo du pôle social seulement {w}",page.locator(".pole-logo").count()==1 and page.locator(".pole-code").count()==1 and page.evaluate("document.documentElement.scrollWidth<=innerWidth") and not err); ctx.close()
+        # V16 : aperçu, objectifs, carnet, fiche
+        for w in [320,390,820,1366]:
+            for qui in ["membre","aspirant"]:
+                ctx,page=new_page(w,800); err=[]; page.on("pageerror",lambda e:err.append(str(e))); page.on("dialog",lambda d:d.accept())
+                page.goto(base+f"?connecte&{qui}#espace"); page.locator(".reperes-espace").wait_for()
+                noms=page.evaluate("[...document.querySelectorAll('.onglets-espace button')].map(b=>b.dataset.v)")
+                check(f"V16 {qui} : onglets selon les droits {w}",("contributions" in noms)==(qui=="membre") and noms[0]=="apercu")
+                for v in noms:
+                    page.locator(f'.onglets-espace [data-v="{v}"]').click(); page.wait_for_timeout(260)
+                    ok=page.evaluate("""v=>{const z=[...document.querySelectorAll('#esp-'+v+' button, .onglets-espace button')].filter(e=>e.offsetParent&&!e.closest('.menu-liste'));return {d:document.documentElement.scrollWidth<=innerWidth,p:document.querySelectorAll('.espace-partie:not([hidden])').length===1,t:z.filter(e=>e.getBoundingClientRect().height<43.5).map(e=>e.className+'|'+e.textContent)}}""",v)
+                    check(f"V16 {qui} {v} : pas de débordement, zones tactiles {w}",ok["d"] and ok["p"] and not ok["t"]); print(ok) if ok["t"] or not ok["d"] else None
+                    page.screenshot(path=str(CAPTURES/f"v16-{qui}-{v}-{w}.png"),full_page=True)
+                check(f"V16 {qui} : aucune erreur JavaScript {w}",not err); print(err[:3]) if err else None; ctx.close()
+        ctx,page=new_page(390,800); err=[]; page.on("pageerror",lambda e:err.append(str(e))); page.on("dialog",lambda d:d.accept())
+        page.goto(base+"?connecte&membre#espace"); page.locator(".reperes-espace").wait_for()
+        page.locator('.onglets-espace [data-v="bilan"]').click(); page.locator('input[name="spirituel"][value="5"]').check(force=True)
+        page.locator('.onglets-espace [data-v="objectifs"]').click(); plus=page.locator('#esp-objectifs [data-act="objectif-plus"][data-id="ob1"]')
+        plus.click(); check("V16 objectif : réponse immédiate","2" in page.locator('#esp-objectifs [data-objectif="ob1"] .objectif-prog b').inner_text())
+        plus.click(); page.wait_for_timeout(200); check("V16 objectif atteint et daté",page.evaluate("data.objectifs_personnels[0].fait===3&&!!data.objectifs_personnels[0].termine_le") and page.locator('#esp-objectifs .atteint').count()==2)
+        check("V16 le bilan non enregistré survit au réaffichage",page.locator('input[name="spirituel"][value="5"]').is_checked())
+        page.evaluate("window.tableEnPanne='objectifs_personnels'"); page.locator('#esp-objectifs [data-act="objectif-moins"][data-id="ob1"]').click(); page.wait_for_timeout(200)
+        check("V16 échec d'envoi : valeur rétablie",page.evaluate("D.objectifs_personnels.find(o=>o.id==='ob1').fait===3")); page.evaluate("window.tableEnPanne=null")
+        page.locator('#esp-objectifs [data-act="idee-objectif"]').nth(1).click(); check("V16 idée : formulaire prérempli",page.locator("#x-titre").input_value()=="Marcher ou faire du sport" and page.locator("#x-domaine").input_value()=="physique")
+        page.locator("#fenetre-ok").click(); page.wait_for_timeout(200); check("V16 objectif créé",page.evaluate("data.objectifs_personnels.length===3&&data.objectifs_personnels[2].fait===0"))
+        page.locator('.onglets-espace [data-v="carnet"]').click(); check("V16 carnet : épinglée d'abord, texte jamais interprété",page.locator("#esp-carnet .note").first.inner_text().find("<b>Souffle</b>")>=0)
+        page.locator("#carnet-q").fill("priere paix"); check("V16 carnet : recherche",page.locator("#esp-carnet .note:visible").count()==0 and page.locator("#carnet-rien").is_visible())
+        page.locator("#carnet-q").fill("psaume"); check("V16 carnet : recherche par référence",page.locator("#esp-carnet .note:visible").count()==1); page.locator("#carnet-q").fill("")
+        page.locator("#esp-carnet .note",has_text="Ma famille").locator("summary").click(); page.locator('[data-act="note-exaucee"]').click(); page.wait_for_timeout(200); check("V16 prière exaucée",page.locator("#esp-carnet").get_by_text("Exaucée le").count()==1)
+        page.locator('#esp-carnet [data-act="ajout-note"]').click(); page.locator("#x-texte").fill("Obéir vite"); page.locator("#fenetre-ok").click(); page.wait_for_timeout(200); check("V16 note ajoutée",page.locator("#esp-carnet .note").count()==3)
+        page.locator('.onglets-espace [data-v="fiche"]').click(); page.locator('[data-act="modifier-ma-fiche"]').click(); page.locator("#x-quartier").fill("Cocody"); page.locator("#fenetre-ok").click(); page.wait_for_timeout(200)
+        check("V16 fiche modifiée par son titulaire",page.locator("#esp-fiche").get_by_text("Cocody").count()==1 and page.evaluate("!('statut' in mockCalls.find(c=>c.name==='modifier_ma_fiche').args.p)"))
+        page.locator('.onglets-espace [data-v="bilan"]').click(); page.locator('[data-act="semaine-bilan"][data-v="-7"]').click(); page.get_by_role("button",name="Mental",exact=True).click(); page.locator('input[name="mental"][value="4"]').check(force=True); page.get_by_role("button",name="Enregistrer mon bilan").or_(page.get_by_role("button",name="Mettre à jour mon bilan")).click(); page.wait_for_timeout(200)
+        check("V16 bilan d'une semaine passée",page.evaluate("mockCalls.filter(c=>c.table==='bilans_personnels').at(-1).change.semaine===plusJours(lundi(),-7)"))
+        page.locator('.onglets-espace [data-v="apercu"]').click(); page.locator("#nr-texte").fill("Merci Seigneur"); page.locator("#form-note-rapide button").click(); page.wait_for_timeout(200); check("V16 note rapide",page.evaluate("data.carnet_personnel.length===4") and page.locator("#nr-texte").input_value()=="")
+        page.locator('[data-act="voir-domaine"][data-v="mental"]').click(); check("V16 détail d'un domaine",page.locator("#fenetre .graph").count()==1); page.keyboard.press("Escape")
+        page.locator(".bande-jour").nth(2).click(); check("V16 jour choisi",page.locator(".bande-jour").nth(2).get_attribute("aria-pressed")=="true")
+        page.locator('[data-act="personnaliser"]').click(); page.locator('.ordre-blocs .descendre').first.click(); page.locator('.ordre-blocs input[value="signaux"]').uncheck(); page.locator("#fenetre-ok").click(); page.wait_for_timeout(150)
+        check("V16 aperçu réorganisé et gardé",page.evaluate("[...document.querySelectorAll('.blocs>[data-bloc]')].map(b=>b.dataset.bloc).join()+'|'+JSON.parse(localStorage.getItem(PREFS_CLE)).apercu.masques")=="equilibre,semaine,objectifs,carnet|signaux")
+        with page.expect_download() as d: page.evaluate("telechargerMonEspace()")
+        check("V16 export personnel",'CARNET' in pathlib.Path(d.value.path()).read_text(encoding="utf-8")); check("V16 parcours sans erreur JavaScript",not err); print(err[:3]) if err else None; ctx.close()
+        ctx,page=new_page(390,800); page.goto(base+"?connecte#reglages"); page.locator("#onglets").wait_for(state="attached"); page.wait_for_timeout(300)
+        with page.expect_download() as d: page.evaluate("exporter()")
+        brut=pathlib.Path(d.value.path()).read_text(encoding="utf-8"); check("V16 l'export administrateur exclut objectifs et carnet","carnet_personnel" not in brut and "objectifs_personnels" not in brut); ctx.close()
         browser.close()
         print(f"{sum(v for _,v in checks)}/{len(checks)} vérifications réussies.")
         if not BASELINE and not all(v for _,v in checks):sys.exit(1)
