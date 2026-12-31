@@ -64,11 +64,11 @@ with contextlib.ExitStack() as stack:
             page=ctx.new_page()
             page.route("**/*", lambda route: route.fulfill(status=200,content_type="text/javascript",body=mock) if route.request.url.endswith("/lib/supabase.js") else route.continue_() if route.request.url.startswith(base) else route.abort())
             return ctx,page
-        def check(name,success):
-            checks.append((name,bool(success))); print(("PASS " if success else "FAIL ")+name)
+        def check(name,success,detail=""):
+            checks.append((name,bool(success))); print(("PASS " if success else f"FAIL {detail} ")+name)
         html = (ROOT / "index.html").read_text(encoding="utf-8")
         worker = (ROOT / "sw.js").read_text(encoding="utf-8")
-        for asset in ["styles.css?v=15.1", "app.js?v=15.1"]:
+        for asset in ["styles.css?v=15.2", "app.js?v=15.2"]:
             check(f"Ressource versionnée et précachée {asset}", asset in html and asset in worker)
         for w in [320,390,768,1440]:
             ctx,page=new_page(w)
@@ -248,7 +248,7 @@ with contextlib.ExitStack() as stack:
             for w in (360,1280):
                 ctx,page=new_page(w); page.goto(base+"?connecte&aspirant#membres"); page.locator(".heros").wait_for()
                 vues=page.evaluate("[...new Set([...document.querySelectorAll('[data-vue]')].map(b=>b.dataset.vue))].sort().join()")
-                check(f"Aspirant : six rubriques seulement {w}",vues=="accueil,agenda,annonces,espace,programmes,reglages" and page.evaluate("location.hash==='#accueil'"))
+                check(f"Aspirant : sept rubriques seulement {w}",vues=="accueil,agenda,annonces,bible,espace,programmes,reglages" and page.evaluate("location.hash==='#accueil'"))
                 page.evaluate("aller('espace')"); page.locator(".signaux").wait_for()
                 check(f"Aspirant : pas de finances {w}",page.get_by_text("Mes contributions",exact=False).count()==0 and page.evaluate("document.documentElement.scrollWidth===innerWidth"))
                 page.screenshot(path=str(CAPTURES/f"aspirant-{w}.png"),full_page=True); ctx.close()
@@ -340,6 +340,41 @@ with contextlib.ExitStack() as stack:
             check(f"V15.1 « Je déclare » : lecture verticale, visible en entier {w}",page.evaluate("(()=>{const r=document.querySelector('video.lecteur').getBoundingClientRect();return r.height>r.width&&r.left>=0&&r.right<=innerWidth&&r.height<=innerHeight})()"))
             page.keyboard.press("Escape"); page.wait_for_timeout(150); check(f"V15.1 la vidéo s'arrête à la fermeture {w}",page.locator("video.lecteur").count()==0)
             page.evaluate("aller('organisation')"); check(f"V15.1 logo du pôle social seulement {w}",page.locator(".pole-logo").count()==1 and page.locator(".pole-code").count()==1 and page.evaluate("document.documentElement.scrollWidth<=innerWidth") and not err); ctx.close()
+        # V15.2 : la Bible
+        def jusqua(page,js):
+            for _ in range(200):
+                if page.evaluate(js): return
+                page.wait_for_timeout(50)
+            raise AssertionError(js)
+        for w in [320,390,1366]:
+            ctx=browser.new_context(viewport={"width":w,"height":800},service_workers="block"); page=ctx.new_page(); err=[]; page.on("pageerror",lambda e:err.append(str(e)))
+            page.route("**/lib/supabase.js*",lambda route:route.fulfill(body=mock,content_type="text/javascript")); page.route("**/fonts.googleapis.com/**",lambda route:route.abort())
+            page.goto(base+"?connecte&membre#accueil"); page.locator(".verset").wait_for()
+            ref=page.locator(".verset-ref cite").inner_text(); page.locator('.verset [data-act="bible-ref"]').click(); page.locator(".bible-chapitre").wait_for(); page.wait_for_timeout(300)
+            check(f"V15.2 le verset du jour s'ouvre dans son chapitre {w}",page.locator(".repere-v").count()>=1 and page.evaluate("refTexte(bibleD().livre,bibleD().chap)")==ref.split(".")[0])
+            page.evaluate("ouvrirRef('ezk',37,5)"); jusqua(page,"document.querySelector('.bible-chapitre')?.innerText.includes('37')&&document.querySelectorAll('.repere-v').length===1"); page.wait_for_timeout(200)
+            check(f"V15.2 Ézéchiel 37 complet, verset 5 visible {w}",page.evaluate("new Set([...document.querySelectorAll('.bv')].map(e=>e.dataset.v)).size===28&&(()=>{const r=document.querySelector('.repere-v').getBoundingClientRect();return r.top>=50&&r.top<innerHeight-120})()"))
+            page.locator('.bv[data-v="5"] sup').click(); page.locator('.bible-actions [data-v="or"]').click(); page.reload(); page.locator('.bv.m-or').first.wait_for()
+            check(f"V15.2 surlignage et lecture conservés après rechargement {w}",page.locator('.bv.m-or').first.get_attribute("data-v")=="5" and page.evaluate("bibleD().chap===37"))
+            big=page.evaluate("(async()=>{bibleD().taille=4;for(const [l,c] of [['psa',119],['1ch',1],['rom',8],['neh',7]]){await chargerLivre(l);ouvrirRef(l,c);if(document.documentElement.scrollWidth>innerWidth)return l}return ''})()")
+            check(f"V15.2 grand texte sans débordement {w}",big=="",big)
+            page.locator(".bible-ou").click(); page.locator('[data-act="bible-livre"][data-id="jhn"]').click(); page.locator('.bible-chapitres button',has_text="3").first.click(); jusqua(page,"document.querySelector('.bible-chapitre')?.innerText.includes('Jean')")
+            check(f"V15.2 choix du livre puis du chapitre {w}",page.evaluate("bibleD().livre+bibleD().chap")=="jhn3" and not page.locator("#fenetre").evaluate("d=>d.open"))
+            page.locator('.bible [data-v="chercher"]').click(); page.fill("#bible-q","Souffle"); page.keyboard.press("Enter"); page.locator(".bible-liste li").first.wait_for(timeout=20000)
+            check(f"V15.2 recherche par mot {w}",page.evaluate("bibleResultats.l.length>30&&bibleResultats.l.every(x=>/ souffle/.test(x[4]))&&document.querySelectorAll('.bible-liste li').length===30&&document.documentElement.scrollWidth<=innerWidth"))
+            page.locator('.bible [data-v="mes"]').click(); check(f"V15.2 versets gardés retrouvés {w}"  ,"Ézéchiel 37.5" in page.locator(".bible-liste").inner_text() and not err,str(err))
+            if w==390:
+                n=page.evaluate("[BIBLE_LIVRES.length,BIBLE_LIVRES.every(([c,,ch])=>bibleTextes.get(c).length===ch.length&&ch.every((nb,i)=>new Set(versetsDe(c,i+1).map(numV)).size===nb)),BIBLE_LIVRES.reduce((s,x)=>s+x[2].reduce((a,b)=>a+b,0),0)]")
+                check("V15.2 66 livres, chaque verset présent",n==[66,True,31170],str(n))
+                r=page.evaluate("['Ézéchiel 37','ezechiel 37:5','Jean 3.16-18','1 Cor 13','I Corinthiens 13.4','Ps 23','psaume 46.2','apoc 22','2 tim 1.7','Marc 17','bonjour 3','Mt 5,3','esaie 41.10','Jude 3'].map(t=>{const x=lireRef(t);return x?[x.livre,x.chap,x.v,x.fin].join('.'):'-'}).join(' ')")
+                check("V15.2 références comprises",r=="ezk.37.0.0 ezk.37.5.5 jhn.3.16.18 1co.13.0.0 1co.13.4.4 psa.23.0.0 psa.46.2.2 rev.22.0.0 2ti.1.7.7 - - mat.5.3.3 isa.41.10.10 -",r)
+                check("V15.2 tous les versets du jour ont leur chapitre",page.evaluate("VERSETS.every(([r])=>lireRef(r)?.v)"))
+                l=page.evaluate("avecRefs('Thème : « La Présence de Dieu » (Exode 33.14). Marc 12 ans, 20.30, 1 Jean 4.4')")
+                check("V15.2 références des textes cliquables",l.count("<button")==2 and 'data-id="exo.33.14-14"' in l and 'data-id="1jn.4.4-4"' in l,l)
+                page.evaluate("copierBible()"); jusqua(page,"bibleComplete"); ctx.set_offline(True); page.evaluate("bibleTextes.clear();ouvrirRef('mal',4)"); jusqua(page,"document.querySelector('.bible-chapitre')?.innerText.includes('Malachie')")
+                check("V15.2 lecture sans connexion",page.locator(".bv").count()==6)
+                page.evaluate("profil=null;session=null;rendre()"); page.locator('[data-act="bible-hors"]').click(); page.locator(".bible-chapitre").wait_for(); check("V15.2 Bible ouverte sans session ni connexion",page.locator(".bv").count()==6 and not err,str(err))
+            ctx.close()
         browser.close()
         print(f"{sum(v for _,v in checks)}/{len(checks)} vérifications réussies.")
         if not BASELINE and not all(v for _,v in checks):sys.exit(1)

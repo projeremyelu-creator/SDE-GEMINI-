@@ -346,6 +346,8 @@ const ICONES = {
   prieres: '<path d="M12 21s-7.5-4.6-7.5-10.2A4.3 4.3 0 0 1 12 8.2a4.3 4.3 0 0 1 7.5 2.6C19.5 16.4 12 21 12 21z"/>',
   finances: '<rect x="3" y="6" width="18" height="13" rx="2"/><path d="M3 10h18"/><path d="M16 14.5h2"/><path d="M6 6l9-3 1 3"/>',
   bibliotheque: '<path d="M12 6.5C10 5 7 4.5 3.5 5v14c3.5-.5 6.5 0 8.5 1.5 2-1.5 5-2 8.5-1.5V5C17 4.5 14 5 12 6.5z"/><path d="M12 6.5v14"/>',
+  bible: '<path d="M6 3h13v18H6.5A2.500 2.500 0 0 1 4 18.500V5a2 2 0 0 1 2-2z"/><path d="M4 18.500A2.500 2.500 0 0 1 6.500 16H19"/><path d="M11.500 6v7M9 8.500h5"/>',
+  etoile: '<path d="M12 3.500l2.600 5.400 5.900.800-4.300 4.100 1 5.900L12 16.900l-5.200 2.800 1-5.900L3.500 9.700l5.900-.800z"/>',
   programmes: '<path d="M2 9.5 12 5l10 4.5-10 4.5z"/><path d="M6 11.3V16c3.5 2.6 8.5 2.6 12 0v-4.7"/><path d="M22 9.5V15"/>',
   annonces: '<path d="M3.5 10v4h3l8 4.5v-13l-8 4.5z"/><path d="M6.5 14l1.5 6h2.5l-1-5.4"/><path d="M18 9a4 4 0 0 1 0 6"/>',
   organisation: '<path d="M3 20.5h18"/><path d="M4 9.5h16L12 4z"/><path d="M6.5 9.5v8M10 9.5v8M14 9.5v8M17.5 9.5v8"/>',
@@ -381,7 +383,7 @@ const icone = (k, cls = "ico") => `<svg class="${cls}" viewBox="0 0 24 24" aria-
 /* ---------- Navigation ---------- */
 const ONGLETS = [
   ["accueil", "Accueil"], ["espace", "Mon espace"], ["membres", "Membres"], ["anniversaires", "Anniversaires"], ["agenda", "Agenda"],
-  ["prieres", "Prières"], ["finances", "Finances"], ["bibliotheque", "Bibliothèque"], ["programmes", "Programmes"],
+  ["bible", "Bible"], ["prieres", "Prières"], ["finances", "Finances"], ["bibliotheque", "Bibliothèque"], ["programmes", "Programmes"],
   ["annonces", "Annonces"], ["organisation", "Organisation"], ["carte", "Ma carte"], ["reglages", "Réglages"]
 ];
 const titreVue = (v) => (ONGLETS.find(([cle]) => cle === v) || [, ""])[1];
@@ -389,7 +391,7 @@ const titreVue = (v) => (ONGLETS.find(([cle]) => cle === v) || [, ""])[1];
 const GROUPES = [
   ["", ["accueil"]],
   ["Commandement", ["membres", "finances", "organisation"], "commandement"],
-  ["Spiritualité", ["prieres", "annonces", "bibliotheque", "anniversaires"], "spiritualite"],
+  ["Spiritualité", ["bible", "prieres", "annonces", "bibliotheque", "anniversaires"], "spiritualite"],
   ["Missions", ["agenda", "programmes", "carte"], "missions"],
   ["Mon compte", ["espace", "reglages"]]
 ];
@@ -404,10 +406,10 @@ const familleDe = (v) => v === "accueil" ? "commandement" : (GROUPES.find(([, vu
 /** Barre du bas sur téléphone : quatre rubriques fréquentes + « Plus ». */
 const barreBas = () => peut("finances") ? ["accueil", "membres", "agenda", "finances"] : role() === "aspirant" ? ["accueil", "espace", "agenda", "programmes"] : ["accueil", "espace", "membres", "agenda"];
 /** Rubriques ouvertes au compte connecté. La base applique les mêmes limites. */
-const ASPIRANT = ["accueil", "espace", "agenda", "programmes", "annonces", "reglages"];
+const ASPIRANT = ["accueil", "espace", "bible", "agenda", "programmes", "annonces", "reglages"];
 const voit = (v) => role() === "aspirant" ? ASPIRANT.includes(v) : v !== "finances" || peut("finances");
 let vue = "accueil";
-const filtres = { membres: { q: "", statut: "", implantation: "", completude: "", archives: false, ouvert: false }, biblio: { q: "", type: "" }, anniversaires: { mois: null }, agenda: { onglet: "avenir", mois: isoMois(new Date()), jour: null, passes: false, tout: false }, prieres: { onglet: "cours", ouvert: false }, organisation: { onglet: "structure" }, finances: { mois: isoMois(new Date()), onglet: "bilan", groupe: "" }, espace: { annee: String(new Date().getFullYear()), onglet: "bilan" }, reglages: { onglet: "compte" } };
+const filtres = { membres: { q: "", statut: "", implantation: "", completude: "", archives: false, ouvert: false }, biblio: { q: "", type: "" }, bible: { onglet: "lire", q: "", ou: "", mes: "", n: 30 }, anniversaires: { mois: null }, agenda: { onglet: "avenir", mois: isoMois(new Date()), jour: null, passes: false, tout: false }, prieres: { onglet: "cours", ouvert: false }, organisation: { onglet: "structure" }, finances: { mois: isoMois(new Date()), onglet: "bilan", groupe: "" }, espace: { annee: String(new Date().getFullYear()), onglet: "bilan" }, reglages: { onglet: "compte" } };
 
 function construireOnglets() {
   const bouton = (v, cls = "", court = false) => `<button type="button" data-vue="${v}" class="${cls}${familleDe(v) ? ` fam-${familleDe(v)}` : ""}${v === vue ? " actif" : ""}" ${v === vue ? 'aria-current="page"' : ""}>${icone(v)}<span>${court ? titreVue(v).replace("Mon espace", "Espace") : titreVue(v)}</span></button>`;
@@ -433,7 +435,7 @@ function ouvrirPlus(ouvrir) {
 function aller(v) {
   if (v === "finances" && !peut("finances")) { v = "espace"; filtres.espace.onglet = "contributions"; }
   if (!VUES[v] || !voit(v)) v = "accueil";
-  vue = v;
+  vue = v; bibleSeule = false; if (v === "bible") reprendreBible();
   marquerActif(v);
   ouvrirPlus(false);
   if (location.hash !== "#" + v) history.replaceState(null, "", "#" + v);
@@ -451,14 +453,16 @@ function rendre() {
   document.body.classList.toggle("connecte", !!connecte); document.body.classList.remove("sur-image"); document.body.classList.toggle("page-sceau", !session && !location.hash.startsWith("#fiche/"));
   $("#etat").innerHTML = connecte ? `<button class="btn-icone" data-act="aller" data-v="reglages" title="Mon compte">${photoProfilUrl ? `<img class="avatar-entete" src="${esc(photoProfilUrl)}" alt="">` : ""}${esc(profil.nom || profil.email || "Compte")}</button>` : "";
   if (location.hash.startsWith("#fiche/")) { $("#contenu").innerHTML = PAGES.fiche(); return; }
-  if (!session) { $("#contenu").innerHTML = PAGES.connexion(); return; }
+  if (bibleSeule && !(session && profil && derniereSynchro)) { document.body.classList.remove("page-sceau"); $("#contenu").innerHTML = `<p><button type="button" class="lien" data-act="bible-quitter">${icone("retour")} Retour</button></p>${vueBible()}`; $("#contenu").className = "fam-spiritualite"; apresRenduBible(); return; }
+  const bibleHors = navigator.onLine ? "" : `<button type="button" class="btn btn-ghost" data-act="bible-hors">${icone("bible")} Lire la Bible sans connexion</button>`;
+  if (!session) { $("#contenu").innerHTML = PAGES.connexion(); if (bibleHors) $("#contenu .auth")?.insertAdjacentHTML("beforeend", `<p class="bible-hors">${bibleHors}</p>`); return; }
   if (mfaAttente?.verification) { $("#contenu").innerHTML='<p class="vide" role="status">Vérification de la sécurité du compte…</p>'; return; }
   if (mfaAttente) {
     $("#contenu").innerHTML=`<section class="carte auth"><h1>Vérification en deux étapes</h1><p>${mfaAttente.facteur?"Saisissez le code temporaire de votre application d’authentification.":"Vérification de sécurité indisponible. Réessayez."}</p>${mfaAttente.facteur?`<form id="form-mfa"><label for="mfa-code">Code à 6 chiffres</label><input id="mfa-code" name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required><p id="mfa-message" role="alert"></p><button class="btn" type="submit">Vérifier le code</button></form>`:'<button class="btn" data-act="mfa-reessayer">Réessayer</button>'}<button class="btn btn-ghost" data-act="deconnexion">Se déconnecter</button></section>`;return;
   }
 
   if (!profil && echecChargement) {
-    $("#contenu").innerHTML = `<section class="carte auth"><h1>Connexion requise</h1><p>Reconnectez-vous à Internet pour afficher les données SDE.</p><button class="btn" data-act="synchro">Réessayer</button></section>`;
+    $("#contenu").innerHTML = `<section class="carte auth"><h1>Connexion requise</h1><p>Reconnectez-vous à Internet pour afficher les données SDE.</p><button class="btn" data-act="synchro">Réessayer</button> ${bibleHors}</section>`;
     return;
   }
   if (!profil) {
@@ -469,12 +473,12 @@ function rendre() {
   }
   if (role() === "attente") { $("#contenu").innerHTML = PAGES.attente(); return; }
   if (!derniereSynchro) {
-    $("#contenu").innerHTML = echecChargement ? `<section class="carte auth"><h1>Données indisponibles</h1><p>La dernière synchronisation n’a pas abouti. Vérifiez la connexion.</p><button class="btn" data-act="synchro">Réessayer</button></section>` : `<p class="vide" role="status">Chargement des données…</p>`; return;
+    $("#contenu").innerHTML = echecChargement ? `<section class="carte auth"><h1>Données indisponibles</h1><p>La dernière synchronisation n’a pas abouti. Vérifiez la connexion.</p><button class="btn" data-act="synchro">Réessayer</button> ${bibleHors}</section>` : `<p class="vide" role="status">Chargement des données…</p>`; return;
   }
   const actif = document.activeElement; const garde = actif && actif.id && $("#contenu").contains(actif) && /INPUT|TEXTAREA/.test(actif.tagName) ? { id: actif.id, v: actif.value, pos: actif.selectionStart } : null;
   $("#contenu").innerHTML = (VUES[vue] || VUES.accueil)();
   $("#contenu").className = familleDe(vue) ? `fam-${familleDe(vue)}` : "";
-  poserFilms();
+  poserFilms(); if (vue === "bible") apresRenduBible(); else document.body.classList.remove("bible-choix");
   if (vue === "carte") {
     const canvas = $("#canvas-carte"), m = membre(profil.membre_id);
     if (canvas && m) {
@@ -646,7 +650,7 @@ const VUES = {
     const avenir = D.evenements.filter((e) => e.date >= iso && !evtFini(e)).sort(triEvt);
     const [prochain, ...suite] = avenir;
     const evtsJour = D.evenements.filter((e) => e.date === iso && (!e.heure || instant(e.date, e.heure) - Date.now() < 900000)).sort(triEvt);
-    const [ref, verset] = versetDuJour();
+    const [ref, verset] = versetDuJour(), refV = lireRef(ref);
     const moi = membre(profil.membre_id), salut = prenomUsuel(profil.nom, moi);
 
     /* 1. Ce qui attend une décision ou un geste de la personne connectée. */
@@ -737,11 +741,11 @@ const VUES = {
           ${taches.length ? `<section class="carte"><h2>À faire</h2><ul class="taches">${taches.join("")}</ul></section>` : ""}
           <section aria-labelledby="titre-actions"><h2 id="titre-actions" class="sr-only">Actions rapides</h2><div class="actions-rapides">${actions.join("")}</div></section>
         </div>
-        <section class="carte verset"><h2 class="verset-titre">Verset du jour</h2><blockquote>« ${esc(verset)} »</blockquote><p class="verset-ref"><cite>${esc(ref)}</cite> <small>Louis Segond 1910</small></p><button type="button" class="btn btn-sm btn-ghost" data-act="partager-verset">${icone("partager")} Partager</button></section>
+        <section class="carte verset"><h2 class="verset-titre">Verset du jour</h2><blockquote>« ${esc(verset)} »</blockquote><p class="verset-ref"><cite>${esc(ref)}</cite> <small>Louis Segond 1910</small></p><div class="verset-gestes"><button type="button" class="btn btn-sm" data-act="bible-ref" data-id="${refV ? `${refV.livre}.${refV.chap}.${refV.v}-${refV.fin}` : "ezk.37.1"}">${icone("bible")} Lire le chapitre</button><button type="button" class="btn btn-sm btn-ghost" data-act="partager-verset">${icone("partager")} Partager</button></div>${bibleD().lu ? `<button type="button" class="lien verset-reprise" data-act="aller" data-v="bible">Reprendre ma lecture : ${esc(refTexte(bibleD().livre, bibleD().chap))}</button>` : ""}</section>
       </div>
       ${marche}
       <section aria-labelledby="titre-reperes"><h2 id="titre-reperes" class="sr-only">Le mouvement en chiffres</h2><div class="reperes">${reperes.join("")}</div></section>
-      ${D.annonces.filter((x) => x.epingle).map((x) => `<section class="carte annonce-epinglee"><h2>${icone("epingle")} ${esc(x.titre)}</h2><div class="message-apercu">${esc(x.texte)}</div></section>`).join("")}
+      ${D.annonces.filter((x) => x.epingle).map((x) => `<section class="carte annonce-epinglee"><h2>${icone("epingle")} ${esc(x.titre)}</h2><div class="message-apercu">${avecRefs(esc(x.texte))}</div></section>`).join("")}
       <div class="accueil-duo egal">
         <section class="carte">${tete("Ensuite à l'agenda", "agenda", "Tout l'agenda")}
           ${suite.length ? `<ul class="liste">${suite.slice(0, 3).map((e) => ligneEvt(e)).join("")}</ul>` : `<p class="vide">Pas d'autre rendez-vous pour le moment.</p>`}</section>
@@ -873,6 +877,8 @@ const VUES = {
 
   espace() { return vueEspace(); },
 
+  bible: () => vueBible(),
+
   bibliotheque() {
     const F = filtres.biblio, q = norm(F.q);
     const liste = D.ressources.filter((r) => !F.type || r.type === F.type).filter((r) => !q || norm([r.titre, r.auteur, r.categorie, r.description, r.fichier_nom].join(" ")).includes(q));
@@ -882,7 +888,7 @@ const VUES = {
       <div class="recherche"><input type="search" id="r-q" placeholder="Titre, auteur, thème…" value="${esc(F.q)}" aria-label="Rechercher une ressource"></div>
       ${types.length > 1 ? `<div class="puces" role="group" aria-label="Type de ressource"><button type="button" data-act="type-biblio" data-v="" aria-pressed="${!F.type}">Tout <span class="nb">${D.ressources.length}</span></button>${types.map(([t, n]) => `<button type="button" data-act="type-biblio" data-v="${esc(t)}" aria-pressed="${t === F.type}">${esc(t)} <span class="nb">${n}</span></button>`).join("")}</div>` : ""}
       ${liste.length ? `<ul class="ressources">${liste.map((r) => `<li class="carte ressource"><span class="tuile-ico">${icone(ico[r.type] || "document")}</span>
-          <div class="ligne-corps"><p class="sur-titre">${esc(r.type || "Ressource")}</p><p class="ligne-titre">${esc(r.titre)}</p><p class="ligne-sous">${[r.auteur && esc(r.auteur), r.categorie && r.categorie !== r.type && esc(r.categorie), r.fichier && esc(formatTaille(r.fichier_taille))].filter(Boolean).join(" · ")}</p>${r.description ? `<p class="ressource-texte">${esc(r.description)}</p>` : ""}</div>
+          <div class="ligne-corps"><p class="sur-titre">${esc(r.type || "Ressource")}</p><p class="ligne-titre">${esc(r.titre)}</p><p class="ligne-sous">${[r.auteur && esc(r.auteur), r.categorie && r.categorie !== r.type && esc(r.categorie), r.fichier && esc(formatTaille(r.fichier_taille))].filter(Boolean).join(" · ")}</p>${r.description ? `<p class="ressource-texte">${avecRefs(esc(r.description))}</p>` : ""}</div>
           ${menuPlus(r.titre, [itemMenu("partager", "Partager sur WhatsApp", "wa-res", r.id), peut("contenu") && itemMenu("modifier", "Modifier", "edit-res", r.id)])}
           ${r.fichier || r.lien ? `<button class="btn btn-ghost" data-act="lire" data-id="${r.id}">${r.fichier || lecteur(r.lien) ? `${icone("lire")} Lire / télécharger` : `${icone("lien")} Ouvrir`}</button>` : ""}</li>`).join("")}</ul>`
         : `<section class="carte">${etatVide("bibliotheque", q || F.type ? "Aucune ressource ne correspond à cette recherche." : "La bibliothèque est encore vide.", !q && !F.type && peut("contenu") ? `<button class="btn" data-act="ajout-res">Ajouter la première ressource</button>` : "")}</section>`}`;
@@ -900,7 +906,7 @@ const VUES = {
         const fini = p.actif === false || (p.fin && p.fin < auj), encours = !fini && p.debut && p.debut <= auj;
         const etat = fini ? ["gris", "Terminé"] : encours ? ["mission", p.fin ? `Jour ${jours(p.debut, auj) + 1} sur ${jours(p.debut, p.fin) + 1}` : "En cours"] : p.debut ? ["or", `Commence ${dansTexte(jours(auj, p.debut))}`] : null;
         return `<section class="carte programme"><div class="programme-tete">${estAlpha12(p.nom) ? '<img class="alpha12-programme-logo" src="alpha-12-logo-2027.png" width="64" height="64" alt="Logo officiel ALPHA 12" loading="lazy">' : `<span class="tuile-ico grande">${icone("programmes")}</span>`}<div><h2>${esc(nom)}</h2>${etat ? `<span class="etiquette ${etat[0]}">${etat[1]}</span>` : ""}</div>${menuPlus(nom, [itemMenu("partager", "Partager sur WhatsApp", "wa-prog", p.id), peut("contenu") && itemMenu("modifier", "Modifier", "edit-prog", p.id)])}</div>
-          ${p.description ? `<p>${esc(p.description)}</p>` : ""}
+          ${p.description ? `<p>${avecRefs(esc(p.description))}</p>` : ""}
           ${p.debut || p.responsable ? `<p class="ligne-sous">${[p.debut && `${p.fin ? "Du" : "Dès le"} ${dateCourte(p.debut)}${p.fin ? ` au ${dateCourte(p.fin)}` : ""}`, p.responsable && `Responsable : ${esc(p.responsable)}`].filter(Boolean).join(" · ")}</p>` : ""}
           ${encours && p.fin ? `<div class="barre" aria-hidden="true"><i style="width:${Math.round((jours(p.debut, auj) + 1) / (jours(p.debut, p.fin) + 1) * 100)}%"></i></div>` : ""}
           ${moi ? `<div class="mon-suivi"><p><b>Ma progression</b> ${moi.progression || 0} % · ${esc(moi.statut)}</p><div class="barre" aria-hidden="true"><i style="width:${moi.progression || 0}%"></i></div>${pointages.length ? `<p class="aide">Vos présences : ${presences} / ${pointages.length} séances pointées.</p>` : ""}</div>` : ""}
@@ -1017,7 +1023,7 @@ function ligneEvt(e, complet, sansDate) {
   const cta = meet && !fini ? `<a class="btn btn-sm ligne-cta" href="${esc(meet)}" target="_blank" rel="noopener noreferrer">${icone("video")} Rejoindre<span class="sr-only"> la rencontre : ${esc(e.titre)}</span></a>` : pointage && !n ? `<button class="btn btn-sm ligne-cta" data-act="pointer" data-id="${e.id}">${icone("coche")} Pointer les présences</button>` : "";
   return `<li class="ligne evt${fini ? " fini" : ""}">${sansDate ? "" : blocDate(e.date)}
     <div class="ligne-corps"><p class="ligne-titre">${alpha ? '<img class="alpha12-agenda-logo" src="alpha-12-logo-2027.png" width="26" height="26" alt="Logo officiel ALPHA 12" loading="lazy">' : ""}${esc(e.titre)}</p>
-      <p class="ligne-sous">${[heure && `<b>${heure}</b>`, e.lieu && esc(meet ? "Google Meet" : e.lieu), e.type && esc(e.type)].filter(Boolean).join(" · ")}</p>${e.description ? `<p class="ligne-sous">${esc(e.description)}</p>` : ""}
+      <p class="ligne-sous">${[heure && `<b>${heure}</b>`, e.lieu && esc(meet ? "Google Meet" : e.lieu), e.type && esc(e.type)].filter(Boolean).join(" · ")}</p>${e.description ? `<p class="ligne-sous">${avecRefs(esc(e.description))}</p>` : ""}
       ${n || e.visiteurs ? `<p class="ligne-sous"><span class="etiquette mission">${pluriel(n, "présent")}${e.visiteurs ? ` + ${pluriel(e.visiteurs, "visiteur")}` : ""}</span></p>` : ""}${cta}</div>
     <span class="ligne-actions">${menuPlus(e.titre, [itemWa("Partager sur WhatsApp", lienWaLibre(texteEvt(e))), pointage && itemMenu("coche", n ? "Revoir le pointage" : "Pointer les présences", "pointer", e.id), complet && peut("agenda") && itemMenu("modifier", "Modifier", "edit-evt", e.id)])}</span></li>`;
 }
@@ -1633,7 +1639,7 @@ async function lire(id) {
       const [lecture, dl] = await Promise.all([bucket.createSignedUrl(r.fichier, 3600), bucket.createSignedUrl(r.fichier, 3600, {download:r.fichier_nom || "ressource"})]);
       if (lecture.error || dl.error) throw lecture.error || dl.error;
       const url = lecture.data.signedUrl, down = dl.data.signedUrl;
-      fenetreInfo(r.titre, `${lecteurFichier(r.fichier_mime,url)}${r.description ? `<p>${esc(r.description)}</p>` : ""}
+      fenetreInfo(r.titre, `${lecteurFichier(r.fichier_mime,url)}${r.description ? `<p>${avecRefs(esc(r.description))}</p>` : ""}
         <div class="actions-media"><a class="btn" href="${esc(down)}" target="_blank" rel="noopener noreferrer">Télécharger le fichier</a><a class="btn btn-ghost" href="${esc(url)}" target="_blank" rel="noopener noreferrer">Ouvrir le fichier</a></div><p class="aide">Accès temporaire. Rouvrez la ressource pour renouveler le lien.</p>`);
       $("#fenetre").addEventListener("close", () => { $("#fenetre-corps").innerHTML = ""; }, { once: true });
     } catch(e) { erreur(e,"Lecture du fichier"); }
@@ -1642,7 +1648,7 @@ async function lire(id) {
   if (!r.lien || !lienWeb(r.lien)) { toast("Lien non disponible."); return; }
   const l = lecteur(r.lien);
   if (!l) { window.open(r.lien, "_blank", "noopener"); return; }
-  fenetreInfo(r.titre, `${l}${r.description ? `<p>${esc(r.description)}</p>` : ""}<p><a href="${esc(r.lien)}" target="_blank" rel="noopener">Ouvrir dans une nouvelle fenêtre</a></p>`);
+  fenetreInfo(r.titre, `${l}${r.description ? `<p>${avecRefs(esc(r.description))}</p>` : ""}<p><a href="${esc(r.lien)}" target="_blank" rel="noopener">Ouvrir dans une nouvelle fenêtre</a></p>`);
   $("#fenetre").addEventListener("close", () => { $("#fenetre-corps").innerHTML = ""; }, { once: true });
 }
 
@@ -2171,7 +2177,7 @@ document.addEventListener("click", async (ev) => {
       el.textContent = visible ? "Masquer le mot de passe" : "Afficher le mot de passe";
       el.setAttribute("aria-pressed", String(visible));
     },
-    deconnexion: async () => {
+    deconnexion: async () => { localStorage.removeItem("sde-bible-compte"); bibleDonnees = null;
       await arreterNotifs().catch(() => {});
       await demarrerSession(null);
       const { error } = await sb.auth.signOut({ scope: "local" });
@@ -2230,6 +2236,7 @@ document.addEventListener("click", async (ev) => {
     "changer-mdp": async () => { const n = prompt("Nouveau mot de passe (8 caractères minimum) :"); if (!n) return; if (n.length < 8) { toast("8 caractères minimum."); return; } const { error } = await sb.auth.updateUser({ password: n }); if (error) erreur(error, "Changement"); else toast("Mot de passe changé."); },
     "export-ics-anniv": exporterIcsAnniv, "export-ics-evt": exporterIcsEvt, "export-csv": () => exporterCsv(), "export-selection": () => exporterCsv(true), exporter, "importer-ancien": importerAncien, notifs: activerNotifs
   };
+  Object.assign(A, actionsBible(el));
   if (A[el.dataset.act]) { if (el.tagName === "BUTTON" || el.tagName === "LI") ev.preventDefault(); A[el.dataset.act](); }
 });
 document.addEventListener("input", (ev) => {
