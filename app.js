@@ -60,8 +60,8 @@ const REGLAGES_DEFAUT = {
     entrees: ["Cotisation", "Cotisation exceptionnelle", "Don spécial", "Offrande", "Dîme", "Don", "Vente", "Autre entrée"], sorties: ["Loyer et charges", "Transport", "Logistique", "Social et humanitaire", "Communication", "Événement", "Autre dépense"] }
 };
 
-const TABLES = ["membres", "evenements", "presences", "ressources", "annonces", "prieres", "priants", "programmes", "inscriptions", "structures", "operations", "reglages", "profils", "comptages", "bilans", "demandes_assistance", "parcours"];
-const vide = () => ({ membres: [], evenements: [], presences: [], ressources: [], annonces: [], prieres: [], priants: [], programmes: [], inscriptions: [], structures: [], operations: [], profils: [], comptages: [], bilans: [], demandes_assistance: [], parcours: [], reglages: JSON.parse(JSON.stringify(REGLAGES_DEFAUT)) });
+const TABLES = ["membres", "evenements", "presences", "ressources", "annonces", "prieres", "priants", "programmes", "inscriptions", "structures", "operations", "reglages", "profils", "comptages", "bilans", "demandes_assistance", "parcours", "objectifs_personnels", "carnet_personnel"];
+const vide = () => ({ membres: [], evenements: [], presences: [], ressources: [], annonces: [], prieres: [], priants: [], programmes: [], inscriptions: [], structures: [], operations: [], profils: [], comptages: [], bilans: [], demandes_assistance: [], parcours: [], objectifs_personnels: [], carnet_personnel: [], reglages: JSON.parse(JSON.stringify(REGLAGES_DEFAUT)) });
 
 /* ---------- État ---------- */
 const SANS_DROIT = { finances: false, super_admin: false };
@@ -73,8 +73,8 @@ const photos = new Map(); // chemin -> URL signée et son expiration
 const PREFS_CLE = "sde-prefs";
 function lirePrefs() { try { return JSON.parse(localStorage.getItem(PREFS_CLE) || "{}") || {}; } catch { return {}; } }
 const anciennesPrefs = lirePrefs();
-const prefs = { rappelJours: anciennesPrefs.rappelJours || 7, notifDernier: anciennesPrefs.notifDernier || "", voeux: {}, film: anciennesPrefs.film !== false };
-const sauverPrefs = () => localStorage.setItem(PREFS_CLE, JSON.stringify({ rappelJours: prefs.rappelJours, notifDernier: prefs.notifDernier, film: prefs.film }));
+const prefs = { rappelJours: anciennesPrefs.rappelJours || 7, notifDernier: anciennesPrefs.notifDernier || "", voeux: {}, film: anciennesPrefs.film !== false, apercu: anciennesPrefs.apercu || null };
+const sauverPrefs = () => localStorage.setItem(PREFS_CLE, JSON.stringify({ rappelJours: prefs.rappelJours, notifDernier: prefs.notifDernier, film: prefs.film, apercu: prefs.apercu }));
 try { sauverPrefs(); } catch (_) {}
 const C = () => D.reglages.mouvement;
 
@@ -215,6 +215,8 @@ const REQUETES = {
   demandes_assistance: () => sb.from("demandes_assistance").select("*").order("cree",{ascending:false}),
   comptages: () => sb.rpc("compte_presences"),
   parcours: () => sb.from("parcours_jours").select("programme_id,jour,compte"),
+  objectifs_personnels: () => sb.from("objectifs_personnels").select("*").order("cree"),
+  carnet_personnel: () => sb.from("carnet_personnel").select("*").order("jour", { ascending: false }),
   bilans: () => sb.from("bilans_personnels").select("*").order("semaine"),
   profils: () => peut("voirComptes") ? sb.from("profils").select("*").order("cree", { ascending: false }) : Promise.resolve({ data: profil ? [profil] : [] })
 };
@@ -409,7 +411,7 @@ const barreBas = () => peut("finances") ? ["accueil", "membres", "agenda", "fina
 const ASPIRANT = ["accueil", "espace", "bible", "agenda", "programmes", "annonces", "reglages"];
 const voit = (v) => role() === "aspirant" ? ASPIRANT.includes(v) : v !== "finances" || peut("finances");
 let vue = "accueil";
-const filtres = { membres: { q: "", statut: "", implantation: "", completude: "", archives: false, ouvert: false }, biblio: { q: "", type: "" }, bible: { onglet: "lire", q: "", ou: "", mes: "", n: 30 }, anniversaires: { mois: null }, agenda: { onglet: "avenir", mois: isoMois(new Date()), jour: null, passes: false, tout: false }, prieres: { onglet: "cours", ouvert: false }, organisation: { onglet: "structure" }, finances: { mois: isoMois(new Date()), onglet: "bilan", groupe: "" }, espace: { annee: String(new Date().getFullYear()), onglet: "bilan" }, reglages: { onglet: "compte" } };
+const filtres = { membres: { q: "", statut: "", implantation: "", completude: "", archives: false, ouvert: false }, biblio: { q: "", type: "" }, bible: { onglet: "lire", q: "", ou: "", mes: "", n: 30 }, anniversaires: { mois: null }, agenda: { onglet: "avenir", mois: isoMois(new Date()), jour: null, passes: false, tout: false }, prieres: { onglet: "cours", ouvert: false }, organisation: { onglet: "structure" }, finances: { mois: isoMois(new Date()), onglet: "bilan", groupe: "" }, espace: { annee: String(new Date().getFullYear()), onglet: "apercu", periode: 26 }, reglages: { onglet: "compte" } };
 
 function construireOnglets() {
   const bouton = (v, cls = "", court = false) => `<button type="button" data-vue="${v}" class="${cls}${familleDe(v) ? ` fam-${familleDe(v)}` : ""}${v === vue ? " actif" : ""}" ${v === vue ? 'aria-current="page"' : ""}>${icone(v)}<span>${court ? titreVue(v).replace("Mon espace", "Espace") : titreVue(v)}</span></button>`;
@@ -476,9 +478,11 @@ function rendre() {
     $("#contenu").innerHTML = echecChargement ? `<section class="carte auth"><h1>Données indisponibles</h1><p>La dernière synchronisation n’a pas abouti. Vérifiez la connexion.</p><button class="btn" data-act="synchro">Réessayer</button> ${bibleHors}</section>` : `<p class="vide" role="status">Chargement des données…</p>`; return;
   }
   const actif = document.activeElement; const garde = actif && actif.id && $("#contenu").contains(actif) && /INPUT|TEXTAREA/.test(actif.tagName) ? { id: actif.id, v: actif.value, pos: actif.selectionStart } : null;
+  const brouillon = garderBrouillon();
   $("#contenu").innerHTML = (VUES[vue] || VUES.accueil)();
+  reposerBrouillon(brouillon);
   $("#contenu").className = familleDe(vue) ? `fam-${familleDe(vue)}` : "";
-  poserFilms(); if (vue === "bible") apresRenduBible(); else document.body.classList.remove("bible-choix");
+  poserFilms(); centrerOnglet(); if (vue === "bible") apresRenduBible(); else document.body.classList.remove("bible-choix");
   if (vue === "carte") {
     const canvas = $("#canvas-carte"), m = membre(profil.membre_id);
     if (canvas && m) {
@@ -1161,8 +1165,8 @@ function graphDouble({ titre, entrees, sorties, actif, fmt }) {
 }
 /** Courbe d'évolution d'un domaine, de 1 à 5. Les semaines sans bilan ne sont pas inventées : la ligne relie les points saisis. */
 function graphCourbe(cle, titre) {
-  const pts = D.bilans.filter((b) => b[cle]).slice(-26);
-  if (!pts.length) return `<figure class="graph mini"><figcaption>${titre}</figcaption><p class="aide">Pas encore de bilan.</p></figure>`;
+  const pts = D.bilans.filter((b) => b[cle] && b.semaine >= plusJours(lundi(), -7 * filtres.espace.periode));
+  if (!pts.length) return `<figure class="graph mini"><figcaption>${titre}</figcaption><p class="aide">Pas de bilan sur cette période.</p></figure>`;
   const der = pts[pts.length - 1], avant = pts[pts.length - 2], ecart = avant ? der[cle] - avant[cle] : 0, sig = signalNiveau(der[cle]);
   const tendance = !avant ? "Premier bilan enregistré." : ecart > 0 ? "En progrès depuis le bilan précédent." : ecart < 0 ? "En baisse depuis le bilan précédent." : "Stable depuis le bilan précédent.";
   const L = 300, H = 84, t0 = parseISO(pts[0].semaine).getTime(), t1 = parseISO(der.semaine).getTime(), x = (b) => 20 + (t1 === t0 ? .5 : (parseISO(b.semaine).getTime() - t0) / (t1 - t0)) * (L - 34), y = (n) => 62 - (n - 1) * 13, zone = Math.min(44, (L - 20) / pts.length);
@@ -1192,6 +1196,174 @@ function aidesDirection() {
   if (!peut("finances")) return "";
   return `<section class="carte"><h2>Demandes d’assistance</h2><p class="aide">Vérifiez la date, les justificatifs, l’éligibilité et les cotisations à jour avant toute décision. Une acceptation n’enregistre aucun paiement.</p>${D.demandes_assistance.length?`<ul class="liste">${D.demandes_assistance.map(d=>`<li class="ligne"><div class="ligne-corps"><b>${esc(nomComplet(membre(d.membre_id))||"Fiche")}</b><p class="ligne-sous">${esc(d.type)} · ${dateCourte(d.date_evenement)} · ${argent(d.montant_indicatif)} · ${esc(d.statut)}</p></div><button class="btn btn-sm" data-act="decision-assistance" data-id="${esc(d.id)}">Examiner</button></li>`).join("")}</ul>`:etatVide("coche", "Aucune demande en attente.")}</section>`;
 }
+/* ---------- Mon espace : aperçu, objectifs, carnet et fiche ---------- */
+const nomDomaine = (k) => (DOMAINES.find(([c]) => c === k) || [, k])[1];
+const TYPES_CARNET = ["Méditation", "Prière", "Témoignage", "Décision", "Note"];
+const ICO_CARNET = { "Méditation": "bibliotheque", "Prière": "prieres", "Témoignage": "annonces", "Décision": "coche", Note: "document" };
+const IDEES_OBJECTIFS = [["Lire la Bible", "spirituel", 30, "chapitres"], ["Marcher ou faire du sport", "physique", 12, "séances"], ["Prendre un temps de repos", "mental", 4, "pauses"], ["Avancer dans ma formation", "academique", 10, "leçons"], ["Mettre de l'argent de côté", "financier", 4, "versements"]];
+const BLOCS = [["semaine", "Ma semaine"], ["equilibre", "Ma roue de vie"], ["objectifs", "Mes objectifs"], ["signaux", "Mes signaux"], ["carnet", "Mon carnet"]];
+const ordreBlocs = () => { const c = BLOCS.map(([k]) => k); return [...new Set([...(prefs.apercu?.ordre || []).filter((k) => c.includes(k)), ...c])]; };
+const blocMasque = (k) => (prefs.apercu?.masques || []).includes(k);
+const joursAvant = (iso) => Math.round((parseISO(iso) - aujourdhui()) / 864e5);
+const derniers = (k) => D.bilans.filter((b) => b[k]);
+/** Semaines de suite avec un bilan. La semaine en cours ne casse pas la série tant qu'elle n'est pas finie. */
+function serieBilans() {
+  const faits = new Set(D.bilans.map((b) => b.semaine)); let s = lundi(), n = 0;
+  if (!faits.has(s)) s = plusJours(s, -7);
+  while (faits.has(s)) { n++; s = plusJours(s, -7); }
+  return n;
+}
+const objectifsTries = () => [...D.objectifs_personnels].sort((a, b) => (a.echeance || "9999").localeCompare(b.echeance || "9999") || String(a.cree).localeCompare(String(b.cree)));
+const carnetTrie = () => [...D.carnet_personnel].sort((a, b) => (b.epingle - a.epingle) || b.jour.localeCompare(a.jour) || String(b.cree).localeCompare(String(a.cree)));
+
+/** Roue de vie : le dernier niveau connu de chaque domaine, et le précédent en pointillé. */
+function graphRoue() {
+  const vals = DOMAINES.map(([k]) => derniers(k).at(-1)?.[k] || 0), avant = DOMAINES.map(([k]) => derniers(k).at(-2)?.[k] || 0);
+  if (vals.filter(Boolean).length < 3) return etatVide("espace", "Notez au moins trois domaines pour voir votre roue de vie.", `<button type="button" class="btn" data-act="onglet-espace" data-v="bilan">Faire mon bilan</button>`);
+  const cx = 160, cy = 128, r = 84, pt = (i, v) => { const a = -Math.PI / 2 + i * 2 * Math.PI / 5; return [cx + Math.cos(a) * r * v / 5, cy + Math.sin(a) * r * v / 5]; };
+  const poly = (l) => l.map((v, i) => v ? pt(i, v).map((n) => n.toFixed(1)).join(",") : "").filter(Boolean).join(" "), deja = avant.every(Boolean);
+  const ancre = ["middle", "start", "middle", "middle", "end"], dx = [0, 6, 14, -14, -6], dy = [-12, 0, 22, 22, 0];
+  return `<svg class="roue" viewBox="0 0 320 236" role="img" aria-label="${esc("Roue de vie : " + DOMAINES.map(([, l], i) => `${l} ${vals[i] ? vals[i] + " sur 5" : "non noté"}`).join(", "))}">
+    ${[1, 2, 3, 4, 5].map((n) => `<polygon class="roue-grille${n === 5 ? " bord" : ""}" points="${poly([n, n, n, n, n])}"/>`).join("")}
+    ${DOMAINES.map((_, i) => { const [x, y] = pt(i, 5); return `<line class="roue-grille" x1="${cx}" y1="${cy}" x2="${x}" y2="${y}"/>`; }).join("")}
+    ${deja ? `<polygon class="roue-avant" points="${poly(avant)}"/>` : ""}<polygon class="roue-aire" points="${poly(vals)}"/>
+    ${vals.map((v, i) => { const [x, y] = pt(i, v); return v ? `<circle class="roue-point" cx="${x}" cy="${y}" r="4.5"/>` : ""; }).join("")}
+    ${DOMAINES.map(([, l], i) => { const [x, y] = pt(i, 5); return `<text class="roue-nom" x="${x + dx[i]}" y="${y + dy[i]}" text-anchor="${ancre[i]}">${l}<tspan class="roue-note" dx="4">${vals[i] || "–"}</tspan></text>`; }).join("")}</svg>
+    ${deja ? `<ul class="legende centre"><li><i class="p-0" aria-hidden="true"></i>Maintenant</li><li><i class="p-avant" aria-hidden="true"></i>Bilan précédent</li></ul>` : ""}`;
+}
+
+/** Sept jours, les rencontres du jour choisi, puis ce qui attend la personne. */
+function blocSemaine() {
+  const debut = lundi(), auj = isoJour(aujourdhui()), jour = filtres.espace.jour || auj, jours = Array.from({ length: 7 }, (_, i) => plusJours(debut, i));
+  const du = (j) => D.evenements.filter((e) => e.date === j).sort(triEvt), evts = du(jour);
+  const suivant = [...D.evenements].sort(triEvt).find((e) => e.date > jour && e.date >= auj);
+  const enRetard = objectifsTries().filter((o) => !o.termine_le && o.echeance && joursAvant(o.echeance) <= 7);
+  const aFaire = [
+    D.bilans.some((b) => b.semaine === debut) ? "" : rangee("espace", "Faire mon bilan de la semaine", "Cinq notes, une minute", 'data-act="onglet-espace" data-v="bilan"'),
+    ...enRetard.slice(0, 2).map((o) => rangee("coche", esc(o.titre), joursAvant(o.echeance) < 0 ? "Échéance dépassée" : `Échéance ${dansTexte(joursAvant(o.echeance))}`, 'data-act="onglet-espace" data-v="objectifs"'))
+  ].join("");
+  return `<section class="carte" data-bloc="semaine"><h2>Ma semaine</h2>
+    <div class="bande" role="group" aria-label="Jours de la semaine">${jours.map((j) => { const d = parseISO(j), n = du(j).length; return `<button type="button" class="bande-jour${j === auj ? " auj" : ""}" data-act="jour-espace" data-v="${j}" aria-pressed="${j === jour}" aria-label="${dateFr(j)}, ${n ? pluriel(n, "rencontre") : "aucune rencontre"}"><small>${d.toLocaleDateString("fr-FR", { weekday: "short" }).slice(0, 3)}</small><b>${d.getDate()}</b><i aria-hidden="true">${"<u></u>".repeat(Math.min(n, 3))}</i></button>`; }).join("")}</div>
+    <div aria-live="polite">${evts.length ? `<ul class="liste compacte">${evts.map((e) => ligneEvt(e, false, true)).join("")}</ul>` : `<p class="aide">${jour === auj ? "Aucune rencontre aujourd'hui." : "Aucune rencontre ce jour."}${suivant ? ` Prochaine : <b>${esc(suivant.titre)}</b>, ${dateFr(suivant.date)}.` : ""}</p>`}</div>
+    ${aFaire ? `<ul class="taches">${aFaire}</ul>` : ""}</section>`;
+}
+
+function avanceeObjectif(o) {
+  const p = Math.min(100, Math.round(o.fait / o.cible * 100));
+  return { p, texte: o.termine_le ? `Atteint le ${dateCourte(o.termine_le)}` : `<b>${o.fait.toLocaleString("fr-FR")}</b> sur ${o.cible.toLocaleString("fr-FR")}${o.unite ? ` ${esc(o.unite)}` : ""} · ${p} %` };
+}
+function carteObjectif(o) {
+  const { p, texte } = avanceeObjectif(o), reste = o.echeance ? joursAvant(o.echeance) : null, un = o.cible === 1;
+  const ech = o.termine_le || reste === null ? "" : reste < 0 ? `<span class="etiquette rouge">Échéance dépassée</span>` : `<span class="etiquette ${reste <= 7 ? "or" : "gris"}">${reste ? `Encore ${pluriel(reste, "jour")}` : "Dernier jour"}</span>`;
+  return `<li class="objectif${o.termine_le ? " atteint" : ""}" data-objectif="${o.id}"><div class="objectif-tete"><div><p class="sur-titre">${nomDomaine(o.domaine)}</p><p class="ligne-titre">${esc(o.titre)}</p>${ech}</div>${menuPlus(o.titre, [itemMenu("modifier", "Modifier", "edit-objectif", o.id), itemMenu("supprimer", "Supprimer", "suppr-objectif", o.id, 'class="danger"')])}</div>
+    <div class="objectif-pied">${un ? "" : `<button type="button" class="btn btn-ghost btn-ico pas" data-act="objectif-moins" data-id="${o.id}" aria-label="Retirer 1 : ${esc(o.titre)}"${o.fait ? "" : " disabled"}>−</button>`}
+      <div class="objectif-prog"><div class="barre" aria-hidden="true"><i style="width:${p}%"></i></div><p aria-live="polite">${texte}</p></div>
+      ${un ? `<button type="button" class="btn${o.termine_le ? " btn-ghost" : ""}" data-act="${o.termine_le ? "objectif-moins" : "objectif-plus"}" data-id="${o.id}">${o.termine_le ? "Rouvrir" : "C'est fait"}</button>` : `<button type="button" class="btn btn-ico pas" data-act="objectif-plus" data-id="${o.id}" aria-label="Ajouter 1 : ${esc(o.titre)}"${o.fait >= o.cible ? " disabled" : ""}>+</button>`}</div></li>`;
+}
+/** L'écran répond tout de suite ; l'envoi suit et garde seulement la dernière valeur. */
+const envoisObjectifs = new Map();
+async function avancerObjectif(id, pas) {
+  const o = D.objectifs_personnels.find((x) => x.id === id); if (!o) return;
+  if (!navigator.onLine) { horsLigne = true; afficherReseau(); toast("Hors ligne : réessayez au retour de la connexion."); return; }
+  const fait = Math.max(0, Math.min(o.cible, o.fait + pas)); if (fait === o.fait) return;
+  const etait = !!o.termine_le, valeur = { fait, termine_le: fait >= o.cible ? isoJour(aujourdhui()) : null }, attente = envoisObjectifs.get(id);
+  const origine = attente ? attente.origine : { fait: o.fait, termine_le: o.termine_le };
+  Object.assign(o, valeur);
+  if (etait !== !!o.termine_le) { if ($("#fenetre").open) $("#fenetre").close(); rendre(); if (o.termine_le) toast("Objectif atteint. Gloire à Dieu !"); }
+  else document.querySelectorAll(`[data-objectif="${id}"]`).forEach((li) => {
+    const a = avanceeObjectif(o); li.querySelector(".barre i").style.width = a.p + "%"; li.querySelector(".objectif-prog p").innerHTML = a.texte;
+    li.querySelector('[data-act="objectif-moins"]').disabled = !o.fait; li.querySelector('[data-act="objectif-plus"]').disabled = o.fait >= o.cible;
+  });
+  if (attente) { attente.valeur = valeur; return; }
+  const envoi = { valeur, origine }; envoisObjectifs.set(id, envoi);
+  const poser = (v) => { const x = D.objectifs_personnels.find((y) => y.id === id); if (x) Object.assign(x, v); };
+  try {
+    let v; do { v = envoi.valeur; const { error } = await sb.from("objectifs_personnels").update(v).eq("id", id); if (error) throw error; envoi.origine = v; } while (v !== envoi.valeur);
+    poser(v);
+  } catch (e) { poser(envoi.origine); rendre(); erreur(e, "Enregistrement"); }
+  finally { envoisObjectifs.delete(id); }
+}
+
+const ligneCarnet = (n, court) => `<li class="note" data-type="${n.type}" data-texte="${esc(norm([n.titre, n.reference, n.texte, n.type].filter(Boolean).join(" ")))}"><span class="tuile-ico">${icone(ICO_CARNET[n.type])}</span>
+  <div class="ligne-corps"><p class="sur-titre">${n.epingle ? `${icone("epingle")} ` : ""}${n.type} · ${dateCourte(n.jour)}</p>${n.titre ? `<p class="ligne-titre">${esc(n.titre)}</p>` : ""}${n.reference ? `<p class="note-ref">${esc(n.reference)}</p>` : ""}<p class="note-texte${court ? " court" : ""}">${esc(n.texte)}</p>${n.exaucee_le ? `<span class="etiquette or">Exaucée le ${dateCourte(n.exaucee_le)}</span>` : ""}</div>
+  ${court ? "" : menuPlus(n.titre || n.type, [itemMenu("modifier", "Modifier", "edit-note", n.id), n.type === "Prière" && itemMenu("coche", n.exaucee_le ? "Remettre en prière" : "Marquer exaucée", "note-exaucee", n.id), itemMenu("epingle", n.epingle ? "Désépingler" : "Épingler", "note-epingle", n.id), itemMenu("supprimer", "Supprimer", "suppr-note", n.id, 'class="danger"')])}</li>`;
+async function changerNote(id, champs, message) {
+  try { await enregistrer("carnet_personnel", champs, id); rendre(); toast(message); } catch (e) { erreur(e, "Enregistrement"); }
+}
+function filtrerCarnet() {
+  const q = norm(filtres.espace.q || ""), t = filtres.espace.type || ""; let n = 0;
+  document.querySelectorAll("#esp-carnet .note").forEach((li) => { li.hidden = !!(t && li.dataset.type !== t) || !li.dataset.texte.includes(q); if (!li.hidden) n++; });
+  document.querySelectorAll('#esp-carnet [data-act="type-carnet"]').forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.v === t)));
+  const r = $("#carnet-rien"); if (r) r.hidden = n > 0;
+}
+
+/** Aperçu personnalisable : l'ordre et le choix des blocs restent sur l'appareil. */
+function personnaliserApercu() {
+  let ordre = ordreBlocs(); const masques = new Set(prefs.apercu?.masques || []);
+  $("#fenetre-titre").textContent = "Organiser mon aperçu";
+  $("#fenetre-corps").innerHTML = `<p class="aide">Cochez ce que vous voulez voir et placez en haut ce qui compte le plus. Ce choix vaut pour cet appareil.</p><ul class="liste ordre-blocs"></ul>`;
+  $("#fenetre-suppr").hidden = true; $("#fenetre-ok").textContent = "Enregistrer";
+  const ul = $(".ordre-blocs");
+  const dessiner = () => { ul.innerHTML = ordre.map((k, i) => { const l = BLOCS.find(([c]) => c === k)[1]; return `<li><label class="case"><input type="checkbox" value="${k}"${masques.has(k) ? "" : " checked"}> ${l}</label><button type="button" class="btn btn-ghost btn-ico monter" data-i="${i}" data-p="-1" aria-label="Monter : ${l}"${i ? "" : " disabled"}>${icone("suite")}</button><button type="button" class="btn btn-ghost btn-ico descendre" data-i="${i}" data-p="1" aria-label="Descendre : ${l}"${i < ordre.length - 1 ? "" : " disabled"}>${icone("suite")}</button></li>`; }).join(""); };
+  ul.onchange = (ev) => { if (ev.target.checked) masques.delete(ev.target.value); else masques.add(ev.target.value); };
+  ul.onclick = (ev) => { const b = ev.target.closest("[data-i]"); if (!b) return; const i = Number(b.dataset.i), j = i + Number(b.dataset.p); [ordre[i], ordre[j]] = [ordre[j], ordre[i]]; dessiner(); (ul.querySelector(`[data-i="${j}"][data-p="${b.dataset.p}"]:not(:disabled)`) || ul.querySelector(`[data-i="${j}"]:not(:disabled)`))?.focus(); };
+  dessiner();
+  fenetre(async () => { if (masques.size === BLOCS.length) { toast("Gardez au moins un bloc."); return false; } prefs.apercu = { ordre, masques: [...masques] }; try { sauverPrefs(); } catch (_) {} rendre(); toast("Aperçu enregistré."); });
+}
+
+const CHAMPS_FICHE = [["telephone", "Téléphone / WhatsApp", "tel"], ["email", "E-mail", "email"], ["quartier", "Ville / quartier", "text"], ["eglise", "Église d'origine", "text"], ["anniv", "Date d'anniversaire (jour et mois)", "anniv"], ["annee", "Année de naissance", "number", { min: 1900, max: new Date().getFullYear() }], ["lieu_naissance", "Lieu de naissance", "text"], ["sexe", "Sexe", "select", { options: ["Homme", "Femme"] }]];
+function modifierMaFiche() {
+  const m = membre(profil.membre_id); if (!m) return;
+  $("#fenetre-titre").textContent = "Modifier ma fiche";
+  $("#fenetre-corps").innerHTML = `<div class="champs">${CHAMPS_FICHE.map((c) => champHtml(c, m[c[0]])).join("")}</div>`;
+  $("#fenetre-suppr").hidden = true; $("#fenetre-ok").textContent = "Enregistrer";
+  fenetre(async (f) => {
+    const fd = new FormData(f), p = {}, j = fd.get("anniv_j"), mo = fd.get("anniv_m");
+    for (const [k, , t] of CHAMPS_FICHE) if (t !== "anniv") p[k] = String(fd.get(k) || "").trim();
+    if (Boolean(j) !== Boolean(mo)) { toast("Indiquez le jour et le mois de naissance."); return false; }
+    if (j && Number(j) > new Date(Number(p.annee) || 2024, Number(mo), 0).getDate()) { toast(`Le ${j} ${MOIS[mo - 1]} n'existe pas.`); return false; }
+    p.anniv = j ? `${pad(mo)}-${pad(j)}` : "";
+    const { error } = await sb.rpc("modifier_ma_fiche", { p }); if (error) throw error;
+    await relire(["membres"]); rendre(); toast("Fiche mise à jour.");
+  });
+}
+function telechargerMonEspace() {
+  const l = [`Mon espace SDE, ${dateFr(isoJour(new Date()))}`, "", "BILANS", ...D.bilans.map((b) => `Semaine du ${dateCourte(b.semaine)} : ${DOMAINES.filter(([k]) => b[k]).map(([k, n]) => `${n} ${b[k]}/5`).join(", ")}${b.note ? `\n  ${b.note}` : ""}`),
+    "", "OBJECTIFS", ...objectifsTries().map((o) => `${o.titre} (${nomDomaine(o.domaine)}) : ${o.fait}/${o.cible}${o.unite ? " " + o.unite : ""}${o.termine_le ? `, atteint le ${dateCourte(o.termine_le)}` : ""}`),
+    "", "CARNET", ...carnetTrie().map((n) => `${dateCourte(n.jour)}, ${n.type}${n.titre ? `, ${n.titre}` : ""}${n.reference ? ` (${n.reference})` : ""}\n${n.texte}\n`)];
+  telecharger(`Mon-espace-SDE-${isoJour(new Date())}.txt`, "\ufeff" + l.join("\r\n"), "text/plain;charset=utf-8"); toast("Fichier téléchargé. Il contient vos notes privées.");
+}
+function voirDomaine(k) {
+  const l = nomDomaine(k), pts = derniers(k), moy = pts.length ? pts.slice(-8).reduce((s, b) => s + b[k], 0) / Math.min(8, pts.length) : 0, obj = objectifsTries().filter((o) => o.domaine === k && !o.termine_le);
+  fenetreInfo(l, `${graphCourbe(k, l)}${pts.length > 1 ? `<p class="aide">Moyenne de vos ${Math.min(8, pts.length)} derniers bilans : <b>${moy.toLocaleString("fr-FR", { maximumFractionDigits: 1 })} sur 5</b>.</p>` : ""}<h3>Objectifs en cours</h3>${obj.length ? `<ul class="objectifs">${obj.map(carteObjectif).join("")}</ul>` : `<p class="aide">Aucun objectif dans ce domaine.</p>`}<p class="actions-media"><button type="button" class="btn btn-ghost" data-act="ajout-objectif" data-v="${k}">+ Fixer un objectif</button></p>`);
+}
+/** Ce qui est saisi dans le bilan ou la note rapide survit au réaffichage de la page. */
+function garderBrouillon() {
+  const f = $("#form-bilan"), n = $("#nr-texte");
+  return { note: n?.value || "", semaine: f?.dataset.sale ? f.dataset.semaine : "", champs: f?.dataset.sale ? [...new FormData(f)] : [] };
+}
+function reposerBrouillon(b) {
+  const f = $("#form-bilan"), n = $("#nr-texte");
+  if (n && b.note) { n.value = b.note; saisieEnCours = true; }
+  if (!f || !b.semaine || f.dataset.semaine !== b.semaine) return;
+  for (const [k, v] of b.champs) f.elements[k].value = v;
+  f.querySelectorAll(".echelle").forEach((x, i) => { const v = x.querySelector("input:checked")?.value; if (v) { x.querySelector(".echelle-mot").textContent = NIVEAUX[v]; f.querySelectorAll(".etapes-bilan button")[i].classList.add("note"); } });
+  f.dataset.sale = "1"; saisieEnCours = true;
+}
+const bilanNonEnregistre = () => !!$("#form-bilan")?.dataset.sale;
+/** Changer d'onglet ne réaffiche pas la page : c'est immédiat et une saisie en cours est gardée. */
+function ouvrirOngletEspace(v) {
+  const p = $(`#esp-${v}`); filtres.espace.onglet = v;
+  if ($("#fenetre").open) $("#fenetre").close();
+  if (vue !== "espace" || !p) { aller("espace"); return; }
+  document.querySelectorAll(".espace-partie").forEach((x) => { x.hidden = x !== p; x.classList.remove("entre"); }); p.classList.add("entre");
+  document.querySelectorAll('.onglets-espace [data-act="onglet-espace"]').forEach((b) => { const a = b.dataset.v === v; b.classList.toggle("actif", a); b.setAttribute("aria-pressed", String(a)); });
+  $("#esp-annee").hidden = !["contributions", "presence"].includes(v);
+  centrerOnglet(); $(`.onglets-espace [data-v="${v}"]`)?.focus({ preventScroll: true });
+  const haut = $(".onglets-espace").getBoundingClientRect().top; if (haut < 0) window.scrollBy({ top: haut - 12 });
+}
+function centrerOnglet() { const r = $(".onglets-espace"), b = r?.querySelector(".actif"); if (b) r.scrollLeft = b.offsetLeft - r.offsetLeft - (r.clientWidth - b.offsetWidth) / 2; }
+
 function vueEspace() {
   const m = membre(profil.membre_id), aspirant = role() === "aspirant" || estAspirantFiche(m), annee = filtres.espace.annee;
   const miennes = D.operations.filter((o) => profil.membre_id && o.membre_id === profil.membre_id && o.sens === "entree");
@@ -1203,34 +1375,57 @@ function vueEspace() {
   const nbP = pointes.filter(present).length, taux = pointes.length ? nbP / pointes.length : 0;
   const sigP = pointes.length < 3 ? ["gris", "Pas assez de rencontres pointées"] : [taux >= .75 ? "vert" : taux >= .5 ? "orange" : "rouge", `${nbP} sur ${pointes.length} rencontres`];
   const dernier = D.bilans[D.bilans.length - 1];
-  const etats = DOMAINES.map(([k, l]) => { const b = [...D.bilans].reverse().find((x) => x[k]); return signal(signalNiveau(b?.[k]), l, b ? NIVEAUX[b[k]] : "À renseigner"); });
+  const etats = DOMAINES.map(([k, l]) => { const b = [...D.bilans].reverse().find((x) => x[k]); return `<li><button type="button" class="signal ${signalNiveau(b?.[k])}" data-act="voir-domaine" data-v="${k}"><span class="feu" aria-hidden="true">${SIGNAUX[signalNiveau(b?.[k])]}</span><span><b>${l}</b><small>${b ? NIVEAUX[b[k]] : "À renseigner"}</small></span></button></li>`; });
   const points=(cat)=>cat==="Cotisation"?new Set(miennes.filter(o=>o.categorie===cat&&(o.mois||o.date.slice(0,7)).startsWith(annee)).map(o=>o.mois||o.date.slice(0,7))).size:miennes.filter(o=>o.categorie===cat&&String(o.date).startsWith(annee)).length;
   const total = (cat) => { const l = miennes.filter((o) => o.categorie === cat && String(o.date).startsWith(annee)); const dev = [...new Set(l.map(deviseOperation))]; return dev.length ? dev.map((d) => argent(sommeOps(l.filter((o) => deviseOperation(o) === d), "entree"), d)).join(" + ") : argent(0); };
   const parMois = MOIS.map((_, i) => cotisationPayee(profil.membre_id, `${annee}-${pad(i + 1)}`));
   const deLAnnee = pointes.filter((e) => e.date.startsWith(annee));
   const parcours = D.inscriptions.filter((i) => i.membre_id === profil.membre_id);
-  const cette = D.bilans.find((b) => b.semaine === lundi()) || {};
+  const semaine = filtres.espace.semaine || lundi(), enCours = semaine === lundi(), cette = D.bilans.find((b) => b.semaine === semaine) || {};
   const nonRelie = `<p class="vide">Votre compte n'est pas encore relié à votre fiche. Demandez-le à un administrateur.</p>`;
-  const onglets = [["bilan", "Bilan"], ...(aspirant ? [] : [["contributions", "Contributions"]]), ["presence", "Présence"], ...(m ? [["assistance", "Assistance"]] : [])];
-  const ong = onglets.some(([k]) => k === filtres.espace.onglet) ? filtres.espace.onglet : "bilan";
+  const objEnCours = objectifsTries().filter((o) => !o.termine_le), objAtteints = objectifsTries().filter((o) => o.termine_le), notes = carnetTrie();
+  const onglets = [["apercu", "Aperçu"], ["bilan", "Bilan"], ["objectifs", "Objectifs"], ["carnet", "Carnet"], ["presence", "Présence"], ...(aspirant ? [] : [["contributions", "Contributions"]]), ["fiche", "Ma fiche"], ...(m ? [["assistance", "Assistance"]] : [])];
+  const ong = onglets.some(([k]) => k === filtres.espace.onglet) ? filtres.espace.onglet : "apercu";
   const partie = (k, html) => `<div class="espace-partie" id="esp-${k}"${k === ong ? "" : " hidden"}>${html}</div>`;
   const qui = m ? nomComplet(m) : profil.nom || "Mon compte", faite = !!cette.semaine;
   const etape = Math.min(filtres.espace.etape ?? 0, DOMAINES.length - 1);
-  const formBilan = `<details class="sentinelle" id="bilan-semaine"${faite ? "" : " open"}><summary>${faite ? "" : decor("sentinelle")}<h2>${faite ? "Mon bilan de la semaine" : "Sentinelle, où en êtes-vous ?"}</h2><span class="etiquette ${faite ? "mission" : "or"}">${faite ? "Fait" : "À faire"}</span></summary><form id="form-bilan"><p>Mon bilan de la semaine du ${dateCourte(lundi())}, de 1, très difficile, à 5, très bien.</p>
+  const formBilan = `<details class="sentinelle" id="bilan-semaine" open><summary>${faite ? "" : decor("sentinelle")}<h2>${faite || !enCours ? "Mon bilan de la semaine" : "Sentinelle, où en êtes-vous ?"}</h2><span class="etiquette ${faite ? "mission" : "or"}">${faite ? "Fait" : "À faire"}</span></summary><form id="form-bilan" data-semaine="${semaine}"><div class="semaine-choix"><button type="button" class="btn btn-contour-clair btn-ico" data-act="semaine-bilan" data-v="-7" aria-label="Semaine précédente"${semaine <= plusJours(lundi(), -84) ? " disabled" : ""}>${icone("retour")}</button><p><b>${enCours ? "Cette semaine" : "Semaine passée"}</b><small>du ${dateCourte(semaine)} au ${dateCourte(plusJours(semaine, 6))}</small></p><button type="button" class="btn btn-contour-clair btn-ico" data-act="semaine-bilan" data-v="7" aria-label="Semaine suivante"${enCours ? " disabled" : ""}>${icone("suite")}</button></div><p>De 1, très difficile, à 5, très bien.</p>
         <div class="echelles">${DOMAINES.map(([k, l], i) => `<fieldset class="echelle"${i === etape ? "" : " hidden"}><legend>${l}</legend>${[1, 2, 3, 4, 5].map((n) => `<label title="${NIVEAUX[n]}"><input type="radio" name="${k}" value="${n}" ${cette[k] === n ? "checked" : ""} aria-label="${NIVEAUX[n]}"><span>${n}</span></label>`).join("")}<p class="echelle-mot" aria-live="polite">${cette[k] ? NIVEAUX[cette[k]] : "Choisissez un niveau"}</p></fieldset>`).join("")}</div>
         <div class="etapes-bilan" role="group" aria-label="Domaines">${DOMAINES.map(([k, l], i) => `<button type="button" data-act="etape-bilan" data-v="${i}"${i === etape ? ' aria-current="step"' : ""}${cette[k] ? ' class="note"' : ""}><i aria-hidden="true"></i><span>${l}</span></button>`).join("")}</div>
         <details class="note-bilan"${cette.note ? " open" : ""}><summary>Ajouter une note personnelle</summary><label for="bl-note" class="sr-only">Note personnelle (facultatif)</label><textarea id="bl-note" name="note" maxlength="1000">${esc(cette.note || "")}</textarea></details>
-        <p class="actions-media"><button class="btn btn-or" type="submit">${faite ? "Mettre à jour mon bilan" : "Enregistrer mon bilan"}</button>${D.bilans.length ? `<button type="button" class="btn btn-contour-clair" data-act="effacer-bilans">Effacer tous mes bilans</button>` : ""}</p>
+        <p class="actions-media"><button class="btn btn-or" type="submit">${faite ? "Mettre à jour mon bilan" : "Enregistrer mon bilan"}</button>${faite ? `<button type="button" class="btn btn-contour-clair" data-act="effacer-semaine" data-v="${semaine}">Effacer ce bilan</button>` : ""}</p>
         <p class="prive">${icone("cadenas")}<span>Vous seul voyez ces bilans dans l'application. Ni le Leader, ni les administrateurs, ni les responsables n'y ont accès. C'est un repère personnel, pas un avis médical.</span></p></form></details>`;
-  const signaux = `<section class="carte"><h2>Mes signaux</h2><ul class="signaux">${aspirant ? "" : signal(m ? signalCotisation(miennes,m)[0] : "gris", "Cotisation", m ? signalCotisation(miennes,m)[1] : "Fiche non reliée")}${signal(sigP[0], "Présence", sigP[1])}${etats.join("")}</ul>${dernier && dernier.mental && dernier.mental <= 2 ? `<div class="message-apercu">Votre dernier bilan montre une période difficile. Vous n'êtes pas seul : parlez-en à une personne de confiance ou à un professionnel de santé. En cas de danger immédiat, appelez les secours de votre pays.</div>` : ""}</section>`;
-  const evolution = `<section class="carte"><h2>Mon évolution</h2><div class="courbes">${DOMAINES.map(([k, l]) => graphCourbe(k, l)).join("")}</div>
-      ${D.bilans.length ? `<details><summary>Tableau de mes bilans</summary><div class="tableau"><table><thead><tr><th>Semaine</th>${DOMAINES.map(([, l]) => `<th>${l}</th>`).join("")}</tr></thead><tbody>${[...D.bilans].reverse().map((b) => `<tr><td>${dateCourte(b.semaine)}</td>${DOMAINES.map(([k]) => `<td>${b[k] || "–"}</td>`).join("")}</tr>`).join("")}</tbody></table></div></details>` : ""}</section>`;
+  const soutien = dernier && dernier.mental && dernier.mental <= 2 ? `<div class="message-apercu">Votre dernier bilan montre une période difficile. Vous n'êtes pas seul : parlez-en à une personne de confiance ou à un professionnel de santé. En cas de danger immédiat, appelez les secours de votre pays.</div>` : "";
+  const signaux = `<section class="carte" data-bloc="signaux"><h2>Mes signaux</h2><ul class="signaux">${aspirant ? "" : signal(m ? signalCotisation(miennes,m)[0] : "gris", "Cotisation", m ? signalCotisation(miennes,m)[1] : "Fiche non reliée")}${signal(sigP[0], "Présence", sigP[1])}${etats.join("")}</ul>${soutien}</section>`;
+  const evolution = `<section class="carte"><h2>Mon évolution</h2>${D.bilans.length ? `<div class="puces" role="group" aria-label="Période">${[[13, "3 mois"], [26, "6 mois"], [52, "1 an"]].map(([v, l]) => `<button type="button" data-act="periode-espace" data-v="${v}" aria-pressed="${v === filtres.espace.periode}">${l}</button>`).join("")}</div>` : ""}<div class="courbes">${DOMAINES.map(([k, l]) => graphCourbe(k, l)).join("")}</div>
+      ${D.bilans.length ? `<details><summary>Tableau de mes bilans</summary><div class="tableau"><table><thead><tr><th>Semaine</th>${DOMAINES.map(([, l]) => `<th>${l}</th>`).join("")}</tr></thead><tbody>${[...D.bilans].reverse().map((b) => `<tr><td>${dateCourte(b.semaine)}</td>${DOMAINES.map(([k]) => `<td>${b[k] || "–"}</td>`).join("")}</tr>`).join("")}</tbody></table></div><p class="actions-media"><button type="button" class="btn btn-ghost" data-act="effacer-bilans">Effacer tous mes bilans</button></p></details>` : ""}</section>`;
+  const serie = serieBilans(), tuile = (n, l, v) => `<button type="button" class="repere-page" data-act="onglet-espace" data-v="${v}"><b>${n}</b><span>${l}</span></button>`;
+  const reperes = `<div class="reperes-page reperes-espace">${tuile(serie, serie > 1 ? "semaines de bilan de suite" : "semaine de bilan", "bilan")}${tuile(objAtteints.length, objAtteints.length > 1 ? "objectifs atteints" : "objectif atteint", "objectifs")}${tuile(notes.length, notes.length > 1 ? "notes au carnet" : "note au carnet", "carnet")}${tuile(pointes.length ? Math.round(taux * 100) + " %" : "–", "de présence", "presence")}</div>`;
+  const ajoutObj = `<button type="button" class="btn btn-ghost" data-act="ajout-objectif">+ Objectif</button>`, ajoutNote = `<button type="button" class="btn btn-ghost" data-act="ajout-note">+ Note</button>`;
+  const idees = `<div class="puces idees" role="group" aria-label="Idées d'objectifs">${IDEES_OBJECTIFS.map(([t], i) => `<button type="button" data-act="idee-objectif" data-v="${i}">${t}</button>`).join("")}</div>`;
+  const blocs = {
+    semaine: blocSemaine, signaux: () => signaux,
+    equilibre: () => `<section class="carte" data-bloc="equilibre"><h2>Ma roue de vie</h2>${graphRoue()}</section>`,
+    objectifs: () => `<section class="carte" data-bloc="objectifs"><div class="section-tete"><h2>Mes objectifs</h2>${ajoutObj}</div>${objEnCours.length ? `<ul class="objectifs">${objEnCours.slice(0, 3).map(carteObjectif).join("")}</ul>${objEnCours.length > 3 ? `<button type="button" class="btn btn-ghost voir-tout" data-act="onglet-espace" data-v="objectifs">Voir mes ${objEnCours.length} objectifs</button>` : ""}` : `<p class="aide">Choisissez une idée, puis adaptez-la.</p>${idees}`}</section>`,
+    carnet: () => `<section class="carte" data-bloc="carnet"><h2>Mon carnet</h2><form id="form-note-rapide"><label for="nr-texte">Ce que je retiens aujourd'hui</label><textarea id="nr-texte" name="texte" rows="2" maxlength="5000" required placeholder="Un verset, une prière, une décision…"></textarea><p class="actions-media"><button class="btn" type="submit">Noter</button></p></form>${notes.length ? `<ul class="notes">${notes.slice(0, 2).map((n) => ligneCarnet(n, true)).join("")}</ul><button type="button" class="btn btn-ghost voir-tout" data-act="onglet-espace" data-v="carnet">Ouvrir mon carnet</button>` : ""}</section>`
+  };
+  const priveCarnet = `<p class="prive">${icone("cadenas")}<span>Vous seul voyez ces informations dans l'application. Ni le Leader, ni les administrateurs, ni les responsables n'y ont accès.</span></p>`;
+  const remplis = m ? CHAMPS_FICHE.filter(([k]) => m[k]).length : 0;
+  const info = (l, v) => `<div><dt>${l}</dt><dd${v ? "" : ' class="a-completer"'}>${v ? esc(v) : "À compléter"}</dd></div>`;
+  const fiche = !m ? `<section class="carte"><h2>Ma fiche</h2>${nonRelie}</section>` : `<div class="duo"><section class="carte"><div class="section-tete"><h2>Mes informations</h2><button type="button" class="btn" data-act="modifier-ma-fiche">${icone("modifier")} Modifier</button></div>
+      <div class="jauge"><p><b>${remplis}</b> sur ${CHAMPS_FICHE.length} renseignées<span>${Math.round(remplis / CHAMPS_FICHE.length * 100)} %</span></p><div class="barre" aria-hidden="true"><i style="width:${remplis / CHAMPS_FICHE.length * 100}%"></i></div></div>
+      <dl class="infos-fiche">${info("Téléphone", m.telephone)}${info("E-mail", m.email)}${info("Ville / quartier", m.quartier)}${info("Église d'origine", m.eglise)}${info("Anniversaire", m.anniv && `${jourMois(m.anniv)}${m.annee ? " " + m.annee : ""}`)}${info("Lieu de naissance", m.lieu_naissance)}${info("Sexe", m.sexe)}</dl></section>
+    <div class="pile"><section class="carte"><h2>Dans le mouvement</h2><dl class="infos-fiche">${[["Matricule", m.matricule], ["Statut", m.statut], ["Fonction", m.fonction], ["Implantation", m.implantation], ["Pôle", m.pole], ["Entrée dans le mouvement", m.adhesion && dateCourte(m.adhesion)]].filter(([, v]) => v).map(([l, v]) => info(l, v)).join("")}</dl><p class="aide">Ces éléments sont tenus par les administrateurs. Signalez-leur une erreur.</p></section>
+      <section class="carte"><h2>Mon compte</h2><ul class="taches">${rangee("image", "Changer ma photo", "", 'data-act="aller" data-v="reglages" data-onglet="compte"')}${rangee("cloche", "Régler mes rappels", "", 'data-act="aller" data-v="reglages" data-onglet="rappels"')}${rangee("telecharger", "Télécharger mes bilans, objectifs et notes", "", 'data-act="telecharger-espace"')}</ul></section></div></div>`;
   const etapes = aspirant && m ? [["Début du parcours", m.admission_debut && dateCourte(m.admission_debut), "À renseigner"], ["Participation, quatre mois", m.participation_validee && "Validée", "À valider"], ["Formation de base", m.formation_base_validee && "Validée", "À valider"], ["Entretien avec le comité", m.entretien_comite && dateCourte(m.entretien_comite), "À planifier"]] : [];
-  return `<div class="tete-page"><h1>Mon espace</h1>${["contributions", "presence"].includes(ong) ? `<select id="esp-annee" aria-label="Année">${annees.map((a) => `<option ${a === annee ? "selected" : ""}>${a}</option>`).join("")}</select>` : ""}</div>
-    <section class="identite">${m ? pastille(m) : `<span class="pastille">${esc(qui[0].toUpperCase())}</span>`}<div><b>${esc(qui)}</b><small>${[m?.statut || ROLES[role()], m?.matricule].filter(Boolean).map(esc).join(" · ")}</small></div>${m && voit("carte") ? `<button type="button" class="btn btn-contour-clair" data-act="aller" data-v="carte">${icone("carte")}<span>Ma carte</span></button>` : ""}</section>
-    <div class="sous-onglets defile" role="group" aria-label="Parties de mon espace">${onglets.map(([k, l]) => `<button type="button" class="${k === ong ? "actif" : ""}" data-act="onglet-espace" data-v="${k}" aria-pressed="${k === ong}">${l}</button>`).join("")}</div>
-    ${partie("bilan", `${etapes.length ? `<section class="carte"><h2>Parcours aspirant</h2><ol class="etapes">${etapes.map(([l, ok, non], i) => `<li class="${ok ? "ok" : ""}"><span aria-hidden="true">${ok ? icone("coche") : i + 1}</span><div><b>${l}</b><small>${ok || non}</small></div></li>`).join("")}</ol><p class="aide">Le comité décide après l'entretien. Aucune cotisation obligatoire avant validation.</p></section>` : ""}
-    <div class="duo"><div class="pile">${faite ? signaux + formBilan : formBilan + signaux}</div><div class="pile">${evolution}</div></div>`)}
+  return `<div class="tete-page"><h1>Mon espace</h1><select id="esp-annee" aria-label="Année"${["contributions", "presence"].includes(ong) ? "" : " hidden"}>${annees.map((a) => `<option ${a === annee ? "selected" : ""}>${a}</option>`).join("")}</select></div>
+    <section class="identite">${photoProfilUrl ? `<img class="pastille photo" src="${esc(photoProfilUrl)}" alt="">` : m ? pastille(m) : `<span class="pastille">${esc(qui[0].toUpperCase())}</span>`}<div><b>${esc(qui)}</b><small>${[m?.statut || ROLES[role()], m?.matricule].filter(Boolean).map(esc).join(" · ")}</small>${m?.implantation || m?.pole ? `<small>${[m.implantation, m.pole].filter(Boolean).map(esc).join(" · ")}</small>` : ""}</div>${m && voit("carte") ? `<button type="button" class="btn btn-contour-clair" data-act="aller" data-v="carte">${icone("carte")}<span>Ma carte</span></button>` : ""}</section>
+    <div class="sous-onglets defile onglets-espace" role="group" aria-label="Parties de mon espace">${onglets.map(([k, l]) => `<button type="button" class="${k === ong ? "actif" : ""}" data-act="onglet-espace" data-v="${k}" aria-pressed="${k === ong}">${l}</button>`).join("")}</div>
+    ${partie("apercu", `${etapes.length ? `<section class="carte"><h2>Parcours aspirant</h2><ol class="etapes">${etapes.map(([l, ok, non], i) => `<li class="${ok ? "ok" : ""}"><span aria-hidden="true">${ok ? icone("coche") : i + 1}</span><div><b>${l}</b><small>${ok || non}</small></div></li>`).join("")}</ol><p class="aide">Le comité décide après l'entretien. Aucune cotisation obligatoire avant validation.</p></section>` : ""}${reperes}<div class="blocs">${ordreBlocs().filter((k) => !blocMasque(k)).map((k) => blocs[k]()).join("")}</div><p class="centre"><button type="button" class="btn btn-ghost" data-act="personnaliser">${icone("reglages")} Organiser mon aperçu</button></p>`)}
+    ${partie("bilan", `${soutien}<div class="duo">${formBilan}<div class="pile">${evolution}</div></div>`)}
+    ${partie("objectifs", `<section class="carte"><div class="section-tete"><h2>En cours <span class="nb">${objEnCours.length}</span></h2><button type="button" class="btn" data-act="ajout-objectif">+ Objectif</button></div>${objEnCours.length ? `<ul class="objectifs large">${objEnCours.map(carteObjectif).join("")}</ul>` : etatVide("coche", "Fixez un premier objectif, petit et mesurable.")}<h3>Idées à adapter</h3>${idees}</section>${objAtteints.length ? `<section class="carte"><h2>Atteints <span class="nb">${objAtteints.length}</span></h2><ul class="objectifs large">${objAtteints.map(carteObjectif).join("")}</ul></section>` : ""}${priveCarnet}`)}
+    ${partie("carnet", `<section class="carte"><div class="section-tete"><h2>Mon carnet</h2>${notes.length ? ajoutNote : ""}</div>${notes.length ? `<div class="recherche"><input type="search" id="carnet-q" value="${esc(filtres.espace.q || "")}" placeholder="Rechercher un mot, un verset…" aria-label="Rechercher dans mon carnet"></div><div class="puces" role="group" aria-label="Type de note">${["", ...TYPES_CARNET].filter((t) => !t || notes.some((n) => n.type === t)).map((t) => `<button type="button" data-act="type-carnet" data-v="${t}" aria-pressed="${t === (filtres.espace.type || "")}">${t || "Tout"} <span class="nb">${t ? notes.filter((n) => n.type === t).length : notes.length}</span></button>`).join("")}</div><ul class="notes">${notes.map((n) => ligneCarnet(n)).join("")}</ul><p class="aide" id="carnet-rien" hidden>Aucune note ne correspond.</p>` : etatVide("document", "Méditations, prières, témoignages et décisions : gardez ici ce que Dieu vous enseigne.", `<button type="button" class="btn" data-act="ajout-note">Écrire ma première note</button>`)}</section>${priveCarnet}`)}
+    ${partie("fiche", fiche)}
     ${aspirant ? "" : partie("contributions", `<section class="carte"><h2>Mes contributions en ${annee}</h2>${!m ? nonRelie : `
       <ul class="cumuls">${[["Cotisation", "Cotisations mensuelles", "mois"], ["Don spécial", "Dons spéciaux", "don"], ["Cotisation exceptionnelle", "Cotisations exceptionnelles", "versement"]].map(([c, l, u]) => `<li><span>${l}<small>${points(c)} ${u === "mois" || points(c) < 2 ? u : u + "s"} · ${pluriel(points(c), "point")}</small></span><b>${total(c)}</b></li>`).join("")}</ul>
       ${graphColonnes({ titre: `Cotisation par mois, ${annee} (FCFA)`, valeurs: parMois, repere: attendu, fmt: (v) => argent(v) })}
@@ -1262,19 +1457,24 @@ document.addEventListener("click", (ev) => {
   setTimeout(() => { const n = DOMAINES.findIndex(([d], i) => i > k && !form.elements[d].value); if (form.isConnected && !f.hidden && n > 0) montrerEtape(n); }, 450);
 });
 async function enregistrerBilan(form) {
-  const obj = { compte: session.user.id, semaine: lundi(), note: form.elements.note.value.trim() || null, maj: new Date().toISOString() };
+  const obj = { compte: session.user.id, semaine: form.dataset.semaine, note: form.elements.note.value.trim() || null, maj: new Date().toISOString() };
   for (const [k] of DOMAINES) obj[k] = Number(form.elements[k].value) || null;
   if (!DOMAINES.some(([k]) => obj[k])) { toast("Choisissez au moins un niveau."); return; }
   if (!navigator.onLine) { horsLigne = true; afficherReseau(); toast("Hors ligne : votre saisie est conservée. Réessayez au retour de la connexion."); return; }
   const b = form.querySelector("button[type=submit]"); b.disabled = true;
   try {
     const { error } = await sb.from("bilans_personnels").upsert(obj); if (error) throw error;
-    saisieEnCours = false; await relire(["bilans"]); rendre(); toast("Bilan enregistré.");
+    saisieEnCours = false; delete form.dataset.sale; await relire(["bilans"]); rendre(); toast("Bilan enregistré.");
   } catch (e) { erreur(e, "Enregistrement"); } finally { b.disabled = false; }
+}
+async function effacerSemaine(semaine) {
+  if (!confirm(`Effacer le bilan de la semaine du ${dateCourte(semaine)} ?`)) return;
+  try { const { error } = await sb.from("bilans_personnels").delete().eq("compte", session.user.id).eq("semaine", semaine); if (error) throw error; delete $("#form-bilan")?.dataset.sale; await relire(["bilans"]); rendre(); toast("Bilan effacé."); }
+  catch (e) { erreur(e, "Suppression"); }
 }
 async function effacerBilans() {
   if (!confirm("Effacer définitivement tous vos bilans personnels ?")) return;
-  try { const { error } = await sb.from("bilans_personnels").delete().eq("compte", session.user.id); if (error) throw error; await relire(["bilans"]); rendre(); toast("Bilans effacés."); }
+  try { const { error } = await sb.from("bilans_personnels").delete().eq("compte", session.user.id); if (error) throw error; delete $("#form-bilan")?.dataset.sale; await relire(["bilans"]); rendre(); toast("Bilans effacés."); }
   catch (e) { erreur(e, "Suppression"); }
 }
 for (const type of ["click", "focusin", "pointerover"]) document.addEventListener(type, (ev) => {
@@ -1334,6 +1534,13 @@ function pointer(id) {
 /* ---------- Formulaires (fenêtre) ---------- */
 const optsMembres = () => actifs().sort(triNom).map((m) => [m.id, nomComplet(m)]);
 const SCHEMAS = {
+  objectif: () => ({ titre: (x) => (x ? "Modifier l'objectif" : "Nouvel objectif"), table: "objectifs_personnels", champs: [
+    ["titre", "Mon objectif", "text", { requis: true, large: true, maxlength: 120 }], ["domaine", "Domaine", "select", { requis: true, options: DOMAINES }],
+    ["cible", "Nombre à atteindre", "number", { requis: true, min: 1, max: 100000, step: 1 }], ["unite", "Unité (chapitres, séances…)", "text", { maxlength: 30 }],
+    ["fait", "Déjà accompli", "number", { min: 0, max: 100000, step: 1 }], ["echeance", "Échéance (facultative)", "date"]] }),
+  note: () => ({ titre: (x) => (x ? "Modifier la note" : "Nouvelle note"), table: "carnet_personnel", champs: [
+    ["type", "Type", "select", { requis: true, options: TYPES_CARNET }], ["jour", "Date", "date", { requis: true }], ["titre", "Titre (facultatif)", "text", { maxlength: 120 }], ["reference", "Référence biblique (facultative)", "text", { maxlength: 80 }],
+    ["texte", "Ma note", "textarea", { requis: true, maxlength: 5000 }]] }),
   membre: () => ({ titre: (x) => (x ? "Modifier le membre" : "Nouveau membre"), table: "membres", groupes: { prenoms: "Identité", telephone: "Contact", statut: "Dans le mouvement", eglise: "Autres informations" }, champs: [
     ["prenoms", "Prénoms", "text", { requis: true }], ["nom", "Nom", "text", { requis: true }],
     ["anniv", "Date d'anniversaire (jour et mois)", "anniv"], ["annee", "Année de naissance", "number", { min: 1900, max: 2100 }], ["lieu_naissance", "Lieu de naissance", "text"], ["sexe", "Sexe", "select", { options: ["Homme", "Femme"] }],
@@ -1374,7 +1581,7 @@ function champHtml([cle, lib, type, o = {}], v) {
   const id = "x-" + cle; const req = o.requis ? "required" : ""; const val = v ?? "";
   const cls = o.large || type === "textarea" || type === "case" ? ' class="large"' : "";
   if (type === "case") return `<div${cls}><label class="case"><input type="checkbox" name="${cle}" ${val === "" ? (o.defaut === false ? "" : "checked") : val ? "checked" : ""}> ${lib}</label></div>`;
-  if (type === "textarea") return `<div${cls}><label for="${id}">${lib}</label><textarea id="${id}" name="${cle}" ${req}>${esc(val)}</textarea></div>`;
+  if (type === "textarea") return `<div${cls}><label for="${id}">${lib}</label><textarea id="${id}" name="${cle}" ${req}${o.maxlength ? ` maxlength="${o.maxlength}"` : ""}>${esc(val)}</textarea></div>`;
   if (type === "select") {
     const opts = (o.options || []).map((x) => (Array.isArray(x) ? x : [x, x]));
     if (val && !opts.some((x) => x[0] === val)) opts.push([val, val]);
@@ -1387,7 +1594,7 @@ function champHtml([cle, lib, type, o = {}], v) {
       <select name="anniv_m" aria-label="Mois"><option value="">Mois</option>${MOIS.map((n, i) => `<option value="${i + 1}" ${Number(m) === i + 1 ? "selected" : ""}>${n}</option>`).join("")}</select></div></div>`;
   }
   const val2 = type === "time" ? String(val).slice(0, 5) : val;
-  const extra = ["min", "max", "step"].filter((k) => o[k] !== undefined).map((k) => `${k}="${o[k]}"`).join(" ");
+  const extra = ["min", "max", "step", "maxlength"].filter((k) => o[k] !== undefined).map((k) => `${k}="${o[k]}"`).join(" ");
   return `<div${cls}><label for="${id}">${lib}</label><input id="${id}" name="${cle}" type="${type}" value="${esc(val2)}" ${req} ${extra}></div>`;
 }
 
@@ -1428,12 +1635,14 @@ function ouvrirForm(sorte, id, init = {}) {
       return false;
     }
     if (sorte === "membre") { obj.maj = new Date().toISOString(); obj.maj_par = session.user.id; }
+    if (sorte === "objectif") { obj.fait = Math.min(obj.fait || 0, obj.cible); obj.termine_le = obj.fait >= obj.cible ? x?.termine_le || isoJour(aujourdhui()) : null; }
+    if (sorte === "note" && obj.type !== "Prière") obj.exaucee_le = null;
     if (sorte === "res") { if (await enregistrerRessource(obj,x,form) === false) return false; }
     else await enregistrer(S.table, obj, x && x.id);
     rendre(); toast("Enregistré.");
   }, x ? async () => {
     if (sorte === "membre") { if (!confirm(`Archiver « ${nomComplet(x)} » ? (la fiche est conservée, décochez « Membre actif » pour la même chose)`)) return false; await enregistrer("membres", { actif: false }, x.id); rendre(); toast("Membre archivé."); return; }
-    if (!confirm(`Supprimer définitivement « ${x.titre || x.nom || x.libelle || x.categorie} » ?`)) return false;
+    if (!confirm(`Supprimer définitivement « ${x.titre || x.nom || x.libelle || x.categorie || x.type} » ?`)) return false;
     await supprimer(S.table, x.id);
     if (sorte === "res" && x.fichier) await nettoyerFichier("bibliotheque", [x.fichier]);
     rendre(); toast("Supprimé.");
@@ -1952,7 +2161,7 @@ function exporterOps() {
 }
 function exporter() {
   if (!peut("admin") || horsLigne) return;
-  const d = { application: "SDE Gestion", exporteLe: new Date().toISOString(), ...D }; delete d.profils; delete d.bilans; delete d.comptages; delete d.demandes_assistance;
+  const d = { application: "SDE Gestion", exporteLe: new Date().toISOString(), ...D }; delete d.profils; delete d.bilans; delete d.comptages; delete d.demandes_assistance; delete d.objectifs_personnels; delete d.carnet_personnel; delete d.parcours;
   telecharger(`SDE-export-donnees-${isoJour(new Date())}.json`, JSON.stringify(d, null, 2), "application/json"); toast("Export téléchargé. Gardez-le en lieu sûr, car il contient des données personnelles.");
 }
 async function importerAncien() {
@@ -2164,7 +2373,21 @@ document.addEventListener("click", async (ev) => {
       fenetre(async f=>{if(!confirm("Enregistrer cette décision sans créer de versement ?"))return false;await enregistrer("demandes_assistance",{statut:f.elements.decision.value},id);rendre();toast("Décision enregistrée.");});
     },
     aller: () => { if ($("#fenetre").open) $("#fenetre").close(); if (el.dataset.onglet) filtres.reglages.onglet = el.dataset.onglet; if (el.dataset.completude) filtres.membres = { ...filtres.membres, q: "", statut: "", implantation: "", archives: false, completude: el.dataset.completude, ouvert: true }; if (el.dataset.espace) filtres.espace.onglet = el.dataset.espace; aller(el.dataset.v); },
-    "onglet-espace": () => { filtres.espace.onglet = el.dataset.v; rendre(); $(`[data-act="onglet-espace"][data-v="${el.dataset.v}"]`)?.focus(); },
+    "onglet-espace": () => ouvrirOngletEspace(el.dataset.v),
+    "jour-espace": () => { filtres.espace.jour = el.dataset.v; $('[data-bloc="semaine"]').outerHTML = blocSemaine(); $(`[data-act="jour-espace"][data-v="${el.dataset.v}"]`)?.focus({ preventScroll: true }); },
+    "voir-domaine": () => voirDomaine(el.dataset.v), personnaliser: personnaliserApercu, "modifier-ma-fiche": modifierMaFiche, "telecharger-espace": telechargerMonEspace,
+    "ajout-objectif": () => ouvrirForm("objectif", null, { domaine: el.dataset.v || "", cible: 10, fait: 0 }), "edit-objectif": () => ouvrirForm("objectif", id),
+    "idee-objectif": () => { const [titre, domaine, cible, unite] = IDEES_OBJECTIFS[el.dataset.v]; ouvrirForm("objectif", null, { titre, domaine, cible, unite, fait: 0 }); },
+    "objectif-plus": () => avancerObjectif(id, 1), "objectif-moins": () => avancerObjectif(id, -1),
+    "suppr-objectif": async () => { if (!confirm("Supprimer cet objectif ?")) return; try { await supprimer("objectifs_personnels", id); rendre(); toast("Objectif supprimé."); } catch (e) { erreur(e, "Suppression"); } },
+    "ajout-note": () => ouvrirForm("note", null, { type: filtres.espace.type || "Méditation", jour: isoJour(aujourdhui()) }), "edit-note": () => ouvrirForm("note", id),
+    "note-epingle": () => { const n = D.carnet_personnel.find((x) => x.id === id); return n && changerNote(id, { epingle: !n.epingle }, n.epingle ? "Note désépinglée." : "Note épinglée."); },
+    "note-exaucee": () => { const n = D.carnet_personnel.find((x) => x.id === id); return n && changerNote(id, { exaucee_le: n.exaucee_le ? null : isoJour(aujourdhui()) }, n.exaucee_le ? "Remise en prière." : "Gloire à Dieu !"); },
+    "suppr-note": async () => { if (!confirm("Supprimer cette note ?")) return; try { await supprimer("carnet_personnel", id); rendre(); toast("Note supprimée."); } catch (e) { erreur(e, "Suppression"); } },
+    "type-carnet": () => { filtres.espace.type = el.dataset.v; filtrerCarnet(); },
+    "periode-espace": () => { filtres.espace.periode = Number(el.dataset.v); rendre(); $(`[data-act="periode-espace"][data-v="${el.dataset.v}"]`)?.focus({ preventScroll: true }); },
+    "semaine-bilan": () => { if (bilanNonEnregistre() && !confirm("Votre bilan n'est pas enregistré. Changer de semaine quand même ?")) return; const s = plusJours(filtres.espace.semaine || lundi(), Number(el.dataset.v)); filtres.espace.semaine = s >= lundi() ? null : s; filtres.espace.etape = 0; rendre(); ($(`[data-act="semaine-bilan"][data-v="${el.dataset.v}"]:not(:disabled)`) || $('[data-act="semaine-bilan"]:not(:disabled)'))?.focus({ preventScroll: true }); },
+    "effacer-semaine": () => effacerSemaine(el.dataset.v),
     "effacer-filtres": () => { Object.assign(filtres.membres, { statut: "", implantation: "", completude: "", archives: false }); rendre(); $("#f-filtres")?.focus(); },
     "basculer-filtres": () => { filtres.membres.ouvert = !filtres.membres.ouvert; rendre(); $("#f-filtres")?.focus(); },
     "parcours-jour": () => basculerJour(id, el.dataset.v),
@@ -2242,7 +2465,9 @@ document.addEventListener("click", async (ev) => {
 document.addEventListener("input", (ev) => {
   const t = ev.target;
   if (t.closest("#contenu form")) saisieEnCours = true;
+  if (t.closest("#form-bilan")) t.closest("#form-bilan").dataset.sale = "1";
   const maj = (obj, k, v) => { obj[k] = v; const pos = t.selectionStart; rendre(); const n = document.getElementById(t.id); if (n) { n.focus(); if (pos != null && n.setSelectionRange) n.setSelectionRange(pos, pos); } };
+  if (t.id === "carnet-q") { filtres.espace.q = t.value; filtrerCarnet(); }
   if (t.id === "f-q") maj(filtres.membres, "q", t.value);
   if (t.id === "r-q") maj(filtres.biblio, "q", t.value);
 });
@@ -2313,6 +2538,13 @@ document.addEventListener("submit", async (ev) => {
     ev.preventDefault(); const m=membre(profil?.membre_id),b=f.querySelector("button[type=submit]"); if(!m||b.disabled)return;
     if(!confirm("Transmettre cette demande à la direction habilitée ?"))return;
     b.disabled=true;try{await enregistrer("demandes_assistance",{membre_id:m.id,type:f.elements.type.value,date_evenement:f.elements.date.value});rendre();toast("Demande transmise à la direction.");}catch(e){erreur(e,"Demande");}finally{b.disabled=false;}return;
+  }
+  if (f.id === "form-note-rapide") {
+    ev.preventDefault(); const texte = f.elements.texte.value.trim(); if (!texte) return;
+    if (!navigator.onLine) { horsLigne = true; afficherReseau(); toast("Hors ligne : votre saisie est conservée."); return; }
+    const b = f.querySelector("button"); b.disabled = true;
+    try { await enregistrer("carnet_personnel", { type: "Note", texte, jour: isoJour(aujourdhui()) }); f.reset(); rendre(); toast("Ajouté à votre carnet."); } catch (e) { erreur(e, "Enregistrement"); } finally { b.disabled = false; }
+    return;
   }
   if (f.id === "form-bilan") { ev.preventDefault(); return enregistrerBilan(f); }
   if (f.id === "form-priere") {
