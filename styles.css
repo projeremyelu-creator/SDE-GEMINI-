@@ -808,3 +808,12 @@ button.jour { cursor: pointer; } button.jour:hover { background: var(--fam-fond)
 @media (min-width: 900px) { .moment-lampe .heros-voile { background: linear-gradient(90deg, rgba(18,11,7,.92) 4%, rgba(18,11,7,.55) 34%, rgba(18,11,7,0) 58%); } .moment-lampe .decor img, .moment-lampe .decor video { object-position: 50% 12%; } }
 @media (max-width: 899px) { .sur-image .entete { pointer-events: none; flex-wrap: nowrap; } .sur-image .entete > * { pointer-events: auto; } .sur-image .entete-droite { flex-wrap: nowrap; } .sur-image #etat .btn-icone { max-width: 42vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } }
 @media (max-width: 359px) { .sur-image .marque-sous { display: none; } }
+
+/* ==================== V15.1 : « Je déclare » et logo du pôle social ==================== */
+.declare { position: relative; display: block; width: 100%; min-height: 230px; overflow: hidden; padding: 0; border: 0; border-radius: var(--rayon); background: #0D1327; color: var(--ivoire); text-align: left; cursor: pointer; }
+.declare img { position: absolute; right: 0; top: 0; width: 62%; height: 100%; object-fit: cover; object-position: 50% 30%; -webkit-mask-image: linear-gradient(90deg, transparent, #000 38%); mask-image: linear-gradient(90deg, transparent, #000 38%); }
+.declare-texte { position: relative; display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: .3rem; min-height: 230px; width: 56%; padding: 1.1rem; font-size: .95rem; } .declare small { color: #E8C766; font-size: .88rem; font-weight: 600; } .declare b { font: 700 2.4rem/.95 var(--titre); }
+.declare-lire { display: inline-flex; align-items: center; gap: .4rem; min-height: 46px; margin-top: .6rem; padding: 0 1rem; border-radius: 10px; background: var(--or); color: var(--nuit); font-weight: 700; } .declare-lire .ico { width: 1.15rem; height: 1.15rem; } .declare:hover .declare-lire { background: #e4c152; }
+@media (min-width: 900px) { .declare, .declare-texte { min-height: 260px; } .declare-texte { padding: 1.8rem; } .declare b { font-size: 3rem; } .declare, .declare-texte { min-height: 300px; } .declare img { width: 340px; object-position: 50% 45%; } }
+.lecteur.vertical { display: block; width: auto; max-width: 100%; height: min(66vh, 720px); margin: 0 auto; aspect-ratio: 9 / 16; }
+.pole-logo { width: 72px; height: 72px; object-fit: contain; } .pole-logo.grand { display: block; width: 110px; height: 110px; margin: 0 auto .8rem; }

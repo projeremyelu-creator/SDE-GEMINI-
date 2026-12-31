@@ -68,7 +68,7 @@ with contextlib.ExitStack() as stack:
             checks.append((name,bool(success))); print(("PASS " if success else "FAIL ")+name)
         html = (ROOT / "index.html").read_text(encoding="utf-8")
         worker = (ROOT / "sw.js").read_text(encoding="utf-8")
-        for asset in ["styles.css?v=15.0", "app.js?v=15.0"]:
+        for asset in ["styles.css?v=15.1", "app.js?v=15.1"]:
             check(f"Ressource versionnée et précachée {asset}", asset in html and asset in worker)
         for w in [320,390,768,1440]:
             ctx,page=new_page(w)
@@ -332,6 +332,14 @@ with contextlib.ExitStack() as stack:
         page.route("**/lib/supabase.js*",lambda route:route.fulfill(body=mock,content_type="text/javascript")); page.route("**/fonts.googleapis.com/**",lambda route:route.abort())
         page.goto(base+"?connecte#accueil"); page.locator(".heros").wait_for(); page.wait_for_timeout(700)
         check("V15 moins d'animations : aucun film chargé",page.locator("video").count()==0 and page.locator(".film-pause").count()==0); ctx.close()
+        # V15.1 : prière vidéo et logo du pôle social
+        for w in [320,390,1366]:
+            ctx=browser.new_context(viewport={"width":w,"height":800},service_workers="block"); page=ctx.new_page(); err=[]; page.on("pageerror",lambda e:err.append(str(e)))
+            page.route("**/lib/supabase.js*",lambda route:route.fulfill(body=mock+"\n;data.ressources=[{id:'jd',titre:'Je déclare',auteur:'Jérémy l’Élu',type:'Vidéo',lien:location.origin+'/videos/je-declare.mp4'}];data.structures=[{id:'ish',type:'pole',code:'ISH',nom:'Impact Social et Humanitaire',ordre:1},{id:'rev',type:'pole',code:'REV',nom:'Réveil et Évangélisation',ordre:2}];",content_type="text/javascript")); page.route("**/fonts.googleapis.com/**",lambda route:route.abort())
+            page.goto(base+"?connecte&membre#accueil"); page.locator(".declare").wait_for(); page.locator(".declare").click(); page.locator("video.lecteur.vertical").wait_for()
+            check(f"V15.1 « Je déclare » : lecture verticale, visible en entier {w}",page.evaluate("(()=>{const r=document.querySelector('video.lecteur').getBoundingClientRect();return r.height>r.width&&r.left>=0&&r.right<=innerWidth&&r.height<=innerHeight})()"))
+            page.keyboard.press("Escape"); page.wait_for_timeout(150); check(f"V15.1 la vidéo s'arrête à la fermeture {w}",page.locator("video.lecteur").count()==0)
+            page.evaluate("aller('organisation')"); check(f"V15.1 logo du pôle social seulement {w}",page.locator(".pole-logo").count()==1 and page.locator(".pole-code").count()==1 and page.evaluate("document.documentElement.scrollWidth<=innerWidth") and not err); ctx.close()
         browser.close()
         print(f"{sum(v for _,v in checks)}/{len(checks)} vérifications réussies.")
         if not BASELINE and not all(v for _,v in checks):sys.exit(1)

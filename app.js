@@ -600,6 +600,8 @@ function momentAccueil(e) {
   return h < 10 && avant < 7 ? "lampe" : h >= 17 && avant < 5 ? "assemblee" : "vallee";
 }
 
+/** Logos officiels des pôles, par sigle. Un pôle sans logo garde son sigle dans un carré. */
+const LOGOS_POLES = { ISH: "images/pole-ish.webp" };
 /* ---------- Composants communs des pages ---------- */
 const pagePartie = (k, actif, html) => `<div class="espace-partie"${k === actif ? "" : " hidden"} id="partie-${k}">${html}</div>`;
 const tete = (titre, sous = "", actions = "") => `<div class="tete-page"><h1>${titre}</h1>${actions}</div>${sous ? `<p class="sous-page">${sous}</p>` : ""}`;
@@ -712,6 +714,8 @@ const VUES = {
     }
     const fondation = !f || f.p.dans > 30 ? "" : `<section class="carte fete-mouvement"><span class="grand-nombre">${f.annees}<small>ans</small></span><div><h2>Anniversaire du mouvement</h2><p>${majuscule(dateFr(isoJour(f.p.date)))} · <b>${f.p.dans === 0 ? "c'est aujourd'hui !" : dansTexte(f.p.dans)}</b></p><p class="aide">${esc(fondTxt())}</p></div>${boutonWa(lienWaLibre(messageFondation()), "Partager l'anniversaire du mouvement sur WhatsApp")}</section>`;
     const vitamine = D.ressources.filter((r) => /vitamine spirituelle/i.test(r.titre || "")).sort((a, b) => String(b.cree || b.date || "").localeCompare(String(a.cree || a.date || "")))[0];
+    const declare = D.ressources.find((r) => /^je déclare/i.test(r.titre || "") && (r.lien || r.fichier));
+    const carteDeclare = declare ? `<button type="button" class="declare" data-act="lire" data-id="${declare.id}"><img src="images/je-declare.webp" alt="" width="760" height="760" loading="lazy"><span class="declare-texte"><small>Prière de combat</small><b>${esc(declare.titre)}</b><span>${esc(declare.auteur || "")}</span><span class="declare-lire">${icone("lire")} Regarder</span></span></button>` : "";
     const carteVitamine = vitamine ? `<button type="button" class="vitamine" data-act="lire" data-id="${vitamine.id}"><img src="images/vitamine.webp" alt="" width="62" height="70"><span><b>${esc(vitamine.titre)}</b>${vitamine.description ? `<small>${esc(vitamine.description)}</small>` : ""}</span>${icone("suite", "ico chevron")}</button>` : "";
     const nbMembres = actifs().length, complets = nbMembres - incompletes;
     const marche = peut("admin") && incompletes ? `<section class="carte-image marche">${decor("marche")}<p class="marche-titre"><b>${nbMembres}</b><span>${nbMembres > 1 ? "membres" : "membre"}<br>en marche</span></p>
@@ -725,7 +729,7 @@ const VUES = {
 
     return `<div class="accueil">
       <section class="heros moment-${moment}" aria-label="Prochain rendez-vous">${decor(moment, true)}<div class="heros-voile"></div><div class="heros-haut">${haut}</div><div class="heros-bas">${bas}</div>${boutonFilm()}</section>
-      ${carteVitamine}${fondation}
+      ${carteDeclare}${carteVitamine}${fondation}
       ${auj.length ? `<section class="carte fete-jour"><h2>${icone("anniversaires")} Anniversaire${auj.length > 1 ? "s" : ""} aujourd'hui</h2><ul class="liste">${auj.map(ligneAnniv).join("")}</ul></section>` : ""}
       ${blocParcours(!!points)}
       <div class="accueil-duo">
@@ -918,7 +922,7 @@ const VUES = {
     const pointes = evenementsPointes(), moyenne = pointes.length ? Math.round(pointes.reduce((s, e) => s + nbPresents(e.id), 0) / pointes.length) : 0;
     const complet = a.length ? Math.round(a.filter((m) => m.anniv && m.annee && m.lieu_naissance).length / a.length * 100) : 0;
     const bloc = (type, titre) => { const l = structuresDe(type); return `<div class="section-tete"><h2>${titre} <span class="nb">${l.length}</span></h2>${peut("admin") ? `<button class="btn btn-ghost" data-act="ajout-struct" data-v="${type}">+ Ajouter</button>` : ""}</div>
-      ${l.length ? `<ul class="poles">${l.map((s) => { const r = membre(s.responsable_id), mb = membresDe(s).sort(triNom); return `<li class="carte pole"><span class="pole-code${type === "pole" ? " or" : ""}">${esc(s.code || "•")}</span><div class="ligne-corps"><p class="ligne-titre">${esc(s.nom)}</p><p class="ligne-sous">${r ? `Responsable : ${esc(nomComplet(r))}` : "Responsable à désigner"}</p>${s.description ? `<p class="ligne-sous">${esc(s.description)}</p>` : ""}</div>${peut("admin") ? `<button class="btn btn-ghost btn-ico" data-act="edit-struct" data-id="${s.id}" aria-label="Modifier ${esc(s.nom)}">${icone("modifier")}</button>` : ""}
+      ${l.length ? `<ul class="poles">${l.map((s) => { const r = membre(s.responsable_id), mb = membresDe(s).sort(triNom); return `<li class="carte pole">${type === "pole" && LOGOS_POLES[s.code] ? `<img class="pole-logo" src="${LOGOS_POLES[s.code]}" alt="Logo du pôle ${esc(s.nom)}" width="72" height="72" loading="lazy"><div class="ligne-corps"><p class="sur-titre">${esc(s.code)}</p>` : `<span class="pole-code${type === "pole" ? " or" : ""}">${esc(s.code || "•")}</span><div class="ligne-corps">`}<p class="ligne-titre">${esc(s.nom)}</p><p class="ligne-sous">${r ? `Responsable : ${esc(nomComplet(r))}` : "Responsable à désigner"}</p>${s.description ? `<p class="ligne-sous">${esc(s.description)}</p>` : ""}</div>${peut("admin") ? `<button class="btn btn-ghost btn-ico" data-act="edit-struct" data-id="${s.id}" aria-label="Modifier ${esc(s.nom)}">${icone("modifier")}</button>` : ""}
         <button type="button" class="pole-membres" data-act="voir-struct" data-id="${s.id}"${mb.length ? "" : " disabled"}>${mb.length ? `<span class="pile-avatars" aria-hidden="true">${mb.slice(0, 4).map((m) => pastille(m)).join("")}</span>` : ""}<span>${mb.length ? pluriel(mb.length, "membre") : "Aucun membre rattaché"}</span>${mb.length ? icone("suite", "ico chevron") : ""}</button></li>`; }).join("")}</ul>` : `<section class="carte"><p class="aide">Rien d'enregistré pour l'instant.</p></section>`}`; };
     const der = pointes.slice(0, 8).reverse(), entrees = compte((m) => m.adhesion ? m.adhesion.slice(0, 4) : "").filter(([k]) => k !== "Non renseigné").sort((x, y) => x[0].localeCompare(y[0]));
     const g = (titre, html) => `<section class="carte"><h2>${titre}</h2>${html}</section>`;
@@ -1617,7 +1621,7 @@ function lecteur(lien) {
   const drive = u.hostname === "drive.google.com" && ((u.pathname.match(/\/file\/d\/([\w-]+)/) || [])[1] || u.searchParams.get("id"));
   if (drive) return `<iframe class="lecteur" src="https://drive.google.com/file/d/${drive}/preview" title="Document" allow="autoplay; fullscreen" allowfullscreen></iframe>`;
   if (/\.(mp3|m4a|ogg|wav|aac)$/i.test(u.pathname)) return `<audio class="lecteur-audio" controls preload="metadata" src="${esc(lien)}"></audio>`;
-  if (/\.(mp4|webm|mov)$/i.test(u.pathname)) return `<video class="lecteur" controls preload="metadata" src="${esc(lien)}"></video>`;
+  if (/\.(mp4|webm|mov)$/i.test(u.pathname)) return `<video class="lecteur" controls playsinline preload="metadata" src="${esc(lien)}"></video>`;
   if (/\.(jpe?g|png|webp|gif)$/i.test(u.pathname)) return `<img class="lecteur-img" src="${esc(lien)}" alt="">`;
   return null;
 }
@@ -2182,7 +2186,7 @@ document.addEventListener("click", async (ev) => {
     "ajout-ann": () => ouvrirForm("ann"), "edit-ann": () => ouvrirForm("ann", id),
     "ajout-prog": () => ouvrirForm("prog"), "edit-prog": () => ouvrirForm("prog", id), inscrits: () => inscrits(id),
     "ajout-struct": () => ouvrirForm("struct", null, { type: el.dataset.v }), "edit-struct": () => ouvrirForm("struct", id),
-    "voir-struct": () => { const s = D.structures.find((x) => x.id === id); const l = membresDe(s).sort(triNom); fenetreInfo(s.nom, l.length ? `<ul class="liste">${l.map((m) => `<li class="ligne cliquable" data-act="fiche-membre" data-id="${m.id}">${pastille(m)}<div class="ligne-corps"><p class="ligne-titre">${esc(nomComplet(m))}</p><p class="ligne-sous">${esc(m.fonction || m.statut || "")}</p></div></li>`).join("")}</ul>` : `<p class="vide">Aucun membre rattaché pour l'instant. Renseignez le pôle ou l'implantation dans les fiches.</p>`); },
+    "voir-struct": () => { const s = D.structures.find((x) => x.id === id); const l = membresDe(s).sort(triNom); fenetreInfo(s.nom, (s.type === "pole" && LOGOS_POLES[s.code] ? `<img class="pole-logo grand" src="${LOGOS_POLES[s.code]}" alt="Logo du pôle" width="110" height="110">` : "") + (l.length ? `<ul class="liste">${l.map((m) => `<li class="ligne cliquable" data-act="fiche-membre" data-id="${m.id}">${pastille(m)}<div class="ligne-corps"><p class="ligne-titre">${esc(nomComplet(m))}</p><p class="ligne-sous">${esc(m.fonction || m.statut || "")}</p></div></li>`).join("")}</ul>` : `<p class="vide">Aucun membre rattaché pour l'instant. Renseignez le pôle ou l'implantation dans les fiches.</p>`)); },
     "ajout-op": () => ouvrirForm("op", null, { sens: el.dataset.v, date: isoJour(aujourdhui()), mois: filtres.finances.mois }), "edit-op": () => ouvrirForm("op", id),
     "ajout-cotis": () => ouvrirForm("op", null, { sens: "entree", devise: "XOF", categorie: "Cotisation", membre_id: id, date: isoJour(aujourdhui()), mois: filtres.finances.mois,
       montant: Math.max(0, (cotisationAttendue(membre(id),filtres.finances.mois)||0) - cotisationPayee(id, filtres.finances.mois)) || "" }),
@@ -2335,6 +2339,8 @@ window.addEventListener("hashchange", () => {
   if (h.startsWith("#fiche/")) return chargerFichePublique();
   const v = h.slice(1); if (VUES[v] && v !== vue) aller(v);
 });
+/* Une vidéo filmée en hauteur s'affiche en hauteur ; l'événement ne remonte pas, il est donc capté à la descente. */
+document.addEventListener("loadedmetadata", (ev) => { const v = ev.target; if (v.matches?.("video.lecteur") && v.videoHeight > v.videoWidth) v.classList.add("vertical"); }, true);
 document.addEventListener("visibilitychange", () => {
   if (!document.hidden && session && Date.now() - derniereSynchro > 60000) synchroniser(true);
 });
